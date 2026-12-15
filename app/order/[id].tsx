@@ -67,7 +67,7 @@ export default function OrderDetailsScreen() {
           <View style={{ flex: 1, gap: 4 }}>
             <Text style={styles.statusTitle}>{order?.status || "Seller to Pack"}</Text>
             <Text style={styles.statusSub}>
-              Paid by {order?.payment_method || "Cash on Delivery"}.{"\n"}We will be packing your parcel soon!
+              Payment method: {order?.payment_method || "Cash on Delivery"}.{"\n"}We will be packing your parcel soon!
             </Text>
           </View>
           <Ionicons name="cube-outline" size={44} color="#EA580C" />

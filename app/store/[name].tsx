@@ -25,6 +25,17 @@ import {
 import { fetchStoreProducts } from "@/lib/base44";
 import { COLORS } from "@/theme/tokens";
 
+function getSoldCount(value: StoreProduct["sold_count"]): number {
+  if (typeof value === "number") return Number.isFinite(value) ? value : 0;
+  if (typeof value !== "string") return 0;
+  const normalized = value.trim().toUpperCase().replace(/,/g, "");
+  const amount = Number.parseFloat(normalized);
+  if (!Number.isFinite(amount)) return 0;
+  if (normalized.endsWith("K")) return amount * 1000;
+  if (normalized.endsWith("M")) return amount * 1_000_000;
+  return amount;
+}
+
 export default function StorefrontScreen() {
   const { name } = useLocalSearchParams<{ name: string }>();
   const router = useRouter();
@@ -56,16 +67,37 @@ export default function StorefrontScreen() {
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
+    const normalizedStoreName = storeName.trim().toLowerCase();
     const list = products.filter((p) => {
+      const productStoreName =
+        typeof p.store_name === "string" && p.store_name.trim()
+          ? p.store_name.trim()
+          : "KCD Official Store";
+      if (productStoreName.toLowerCase() !== normalizedStoreName) return false;
       const title = getProductTitle(p).toLowerCase();
       if (q && !title.includes(q)) return false;
       if (activeTab === "sale") {
         return Boolean(p.original_price || p.discount_percent || p.is_super_deal);
       }
+      if (activeTab === "new") {
+        return typeof p.created_date === "string" && Number.isFinite(Date.parse(p.created_date));
+      }
       return true;
     });
+    if (activeTab === "new") {
+      list.sort(
+        (a, b) => Date.parse(String(b.created_date)) - Date.parse(String(a.created_date))
+      );
+      return list;
+    }
     if (sortBy === "price") {
       return [...list].sort((a, b) => getProductPrice(a) - getProductPrice(b));
+    }
+    if (sortBy === "popular") {
+      return [...list].sort((a, b) => getSoldCount(b.sold_count) - getSoldCount(a.sold_count));
+    }
+    if (sortBy === "best") {
+      return [...list].sort((a, b) => Number(b.rating ?? 0) - Number(a.rating ?? 0));
     }
     return list;
   }, [products, search, activeTab, sortBy]);
@@ -300,7 +332,7 @@ export default function StorefrontScreen() {
               </View>
             ) : activeTab === "new" ? (
               <Text style={styles.dateHeading}>Latest Arrivals</Text>
-            ) : null
+            ) : undefined
           }
           renderItem={({ item }) => (
             <ProductCard

@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Alert,
   Pressable,
@@ -30,6 +30,19 @@ export default function ShippingAddressScreen() {
   const [area, setArea] = useState(shippingAddress?.area || "");
   const [zip, setZip] = useState(shippingAddress?.zip || "");
   const [isDefault, setIsDefault] = useState(shippingAddress?.isDefault ?? true);
+
+  useEffect(() => {
+    if (!shippingAddress) return;
+    setName(shippingAddress.name);
+    setPhone(shippingAddress.phone);
+    setStreet(shippingAddress.street);
+    setApt(shippingAddress.apt || "");
+    setProvince(shippingAddress.province);
+    setDistrict(shippingAddress.district);
+    setArea(shippingAddress.area);
+    setZip(shippingAddress.zip);
+    setIsDefault(shippingAddress.isDefault);
+  }, [shippingAddress]);
 
   const handleSave = () => {
     if (!name.trim() || !phone.trim() || !street.trim() || !area.trim() || !zip.trim()) {

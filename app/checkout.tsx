@@ -6,39 +6,38 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
-import { formatLkr } from "@/config/storefront";
+import { FREE_SHIPPING_THRESHOLD, formatLkr } from "@/config/storefront";
+import { PAYMENT_METHODS, PaymentMethodId } from "@/config/paymentMethods";
 import { useAuth } from "@/context/AuthContext";
 import { useCart } from "@/context/CartContext";
 import { COLORS } from "@/theme/tokens";
 
-const PAYMENT_OPTIONS = [
-  { id: "Add a new card", label: "Add a new card", icon: "card-outline" as const, badges: true },
-  { id: "PayPal", label: "PayPal", icon: "logo-paypal" as const, badges: false },
-  { id: "Apple Pay", label: "Apple Pay", icon: "logo-apple" as const, badges: false },
-  { id: "Cash on Delivery", label: "Cash on Delivery", icon: "cash-outline" as const, badges: false },
-];
-
 export default function CheckoutScreen() {
   const router = useRouter();
   const { user } = useAuth();
-  const { selectedItems, items, subtotal, shippingAddress, updateQuantity, placeOrder } =
+  const { selectedItems, subtotal, shippingAddress, updateQuantity, placeOrder } =
     useCart();
 
-  const checkoutItems = selectedItems.length > 0 ? selectedItems : items;
-  const [paymentMethod, setPaymentMethod] = useState("Cash on Delivery");
-  const [promoCode, setPromoCode] = useState("");
+  const checkoutItems = selectedItems;
+  const [paymentMethod, setPaymentMethod] =
+    useState<PaymentMethodId>("Cash on Delivery");
+  const [paymentError, setPaymentError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  const shippingFee = subtotal >= 3780 || subtotal === 0 ? 0 : 373.84;
+  const shippingFee =
+    subtotal >= FREE_SHIPPING_THRESHOLD || subtotal === 0 ? 0 : 373.84;
   const total = subtotal + shippingFee;
 
   const handlePlaceOrder = async () => {
+    if (selectedItems.length === 0) {
+      Alert.alert("Cart", "Select at least one item before continuing.");
+      return;
+    }
     if (!user) {
       router.push("/login");
       return;
@@ -47,14 +46,24 @@ export default function CheckoutScreen() {
       router.push("/shipping-address");
       return;
     }
-    if (paymentMethod === "Add a new card") {
-      router.push({ pathname: "/card-payment", params: { total: String(total) } });
+    if (paymentMethod !== "Cash on Delivery") {
+      setPaymentError("This payment method is not available yet. Choose Cash on Delivery.");
       return;
     }
 
     setSubmitting(true);
     try {
-      const addrStr = `${shippingAddress.street}, ${shippingAddress.area}, ${shippingAddress.district}, ${shippingAddress.province}, ${shippingAddress.zip}`;
+      const addrStr = [
+        shippingAddress.street,
+        shippingAddress.apt,
+        shippingAddress.area,
+        shippingAddress.district,
+        shippingAddress.province,
+        shippingAddress.country,
+        shippingAddress.zip,
+      ]
+        .filter((part): part is string => Boolean(part?.trim()))
+        .join(", ");
       const res = await placeOrder({
         shippingAddress: {
           name: shippingAddress.name,
@@ -62,7 +71,6 @@ export default function CheckoutScreen() {
           address: addrStr,
         },
         paymentMethod,
-        promoCode: promoCode.trim(),
         shippingFee,
       });
       if (res.ok) {
@@ -220,13 +228,20 @@ export default function CheckoutScreen() {
             </Pressable>
           </View>
 
-          {PAYMENT_OPTIONS.map((opt) => {
+          {PAYMENT_METHODS.map((opt) => {
             const active = paymentMethod === opt.id;
             return (
               <Pressable
                 key={opt.id}
-                style={styles.payRow}
-                onPress={() => setPaymentMethod(opt.id)}
+                style={[styles.payRow, !opt.available && styles.disabledPayRow]}
+                disabled={!opt.available}
+                accessibilityState={{ disabled: !opt.available, selected: active }}
+                onPress={() => {
+                  if (opt.available) {
+                    setPaymentError(null);
+                    setPaymentMethod(opt.id);
+                  }
+                }}
               >
                 <View style={[styles.radioOuter, active && styles.radioOuterActive]}>
                   {active ? <View style={styles.radioInner} /> : null}
@@ -235,6 +250,9 @@ export default function CheckoutScreen() {
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
                     <Ionicons name={opt.icon} size={20} color={COLORS.ink} />
                     <Text style={styles.payLabel}>{opt.label}</Text>
+                    {!opt.available ? (
+                      <Text style={styles.comingSoon}>Coming soon</Text>
+                    ) : null}
                   </View>
                   {opt.badges ? (
                     <View style={styles.brandRow}>
@@ -249,18 +267,13 @@ export default function CheckoutScreen() {
               </Pressable>
             );
           })}
+          {paymentError ? <Text style={styles.paymentError}>{paymentError}</Text> : null}
         </View>
 
         <View style={styles.card}>
           <View style={styles.promoRow}>
             <Text style={styles.sectionTitle}>Promo code</Text>
-            <TextInput
-              style={styles.promoInput}
-              placeholder="Enter code ›"
-              placeholderTextColor={COLORS.inkLight}
-              value={promoCode}
-              onChangeText={setPromoCode}
-            />
+            <Text style={styles.comingSoon}>Coming soon</Text>
           </View>
         </View>
       </ScrollView>
@@ -270,12 +283,19 @@ export default function CheckoutScreen() {
           Total: <Text style={styles.totalValue}>{formatLkr(total)}</Text>
         </Text>
         <Pressable
-          style={[styles.placeBtn, submitting && { opacity: 0.65 }]}
-          disabled={submitting}
+          style={[
+            styles.placeBtn,
+            (submitting || selectedItems.length === 0) && { opacity: 0.65 },
+          ]}
+          disabled={submitting || selectedItems.length === 0}
           onPress={() => void handlePlaceOrder()}
         >
           <Text style={styles.placeBtnText}>
-            {submitting ? "Placing..." : "Place order"}
+            {submitting
+              ? "Placing..."
+              : selectedItems.length === 0
+                ? "Select items to continue"
+                : "Place order"}
           </Text>
         </Pressable>
       </View>
@@ -358,6 +378,7 @@ const styles = StyleSheet.create({
   payHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
   viewAllLink: { fontSize: 12.5, fontWeight: "700", color: COLORS.brandRed },
   payRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 8 },
+  disabledPayRow: { opacity: 0.55 },
   radioOuter: {
     width: 20,
     height: 20,
@@ -370,6 +391,8 @@ const styles = StyleSheet.create({
   radioOuterActive: { borderColor: COLORS.brandRed },
   radioInner: { width: 10, height: 10, borderRadius: 5, backgroundColor: COLORS.brandRed },
   payLabel: { fontSize: 14.5, fontWeight: "600", color: COLORS.ink },
+  comingSoon: { fontSize: 11, color: COLORS.inkSubtle, fontWeight: "600" },
+  paymentError: { color: "#B91C1C", fontSize: 12.5 },
   brandRow: { flexDirection: "row", gap: 5, flexWrap: "wrap" },
   brandChip: {
     backgroundColor: "#EFF6FF",
@@ -379,7 +402,6 @@ const styles = StyleSheet.create({
   },
   brandChipText: { fontSize: 9.5, fontWeight: "800", color: "#1D4ED8" },
   promoRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  promoInput: { flex: 1, textAlign: "right", fontSize: 13.5, color: COLORS.ink },
   footer: {
     backgroundColor: COLORS.surface,
     borderTopWidth: 1,

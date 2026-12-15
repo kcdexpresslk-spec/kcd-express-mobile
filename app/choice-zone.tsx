@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   FlatList,
   Image,
   Pressable,
@@ -34,9 +33,8 @@ export default function ChoiceZoneScreen() {
 
   const [products, setProducts] = useState<StoreProduct[]>([]);
   const [search, setSearch] = useState("");
-  const [selectedTab, setSelectedTab] = useState<string>("Choice Deals");
-  const [selectedPill, setSelectedPill] = useState<string>("Top Deals");
-  const [voucherCollected, setVoucherCollected] = useState(false);
+  const [selectedTab, setSelectedTab] = useState<(typeof TOP_TABS)[number]>("Choice Deals");
+  const [selectedPill, setSelectedPill] = useState<(typeof SUB_PILLS)[number]>("Top Deals");
   const [loading, setLoading] = useState(true);
 
   const loadProducts = useCallback(async () => {
@@ -55,13 +53,35 @@ export default function ChoiceZoneScreen() {
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return products.filter((p) => {
+    const matchesTab = (product: StoreProduct) => {
+      if (selectedTab === "Choice Deals") return product.is_choice !== false;
+      const category = String(product.category ?? "").toLowerCase();
+      if (selectedTab === "Health & Beauty") {
+        return category.includes("health") || category.includes("beauty");
+      }
+      if (selectedTab === "Lifestyle") {
+        return ["lifestyle", "home", "sport", "toy"].some((word) => category.includes(word));
+      }
+      return category.includes("grocer") || category.includes("food");
+    };
+    const matchesPill = (product: StoreProduct) => {
+      if (selectedPill === "Below Rs. 2,000") return getProductPrice(product) <= 2000;
+      if (selectedPill === "Top Deals") {
+        return Boolean(product.original_price || product.discount_percent || product.is_super_deal);
+      }
+      return typeof product.created_date === "string" && Number.isFinite(Date.parse(product.created_date));
+    };
+    const result = products.filter((p) => {
       const title = getProductTitle(p).toLowerCase();
-      if (q && !title.includes(q)) return false;
-      if (selectedPill === "Below Rs. 2,000" && getProductPrice(p) > 2000) return false;
-      return true;
+      return (!q || title.includes(q)) && matchesTab(p) && matchesPill(p);
     });
-  }, [products, search, selectedPill]);
+    if (selectedPill === "New Arrivals") {
+      result.sort(
+        (a, b) => Date.parse(String(b.created_date)) - Date.parse(String(a.created_date))
+      );
+    }
+    return result;
+  }, [products, search, selectedTab, selectedPill]);
 
   return (
     <SafeAreaView style={styles.safe}>
@@ -101,13 +121,10 @@ export default function ChoiceZoneScreen() {
             <Text style={styles.voucherDates}>Valid on Choice items</Text>
           </View>
           <Pressable
-            style={[styles.collectBtn, voucherCollected && styles.collectBtnDone]}
-            onPress={() => {
-              setVoucherCollected(true);
-              Alert.alert("Voucher Collected", "4% OFF Choice voucher added!");
-            }}
+            style={[styles.collectBtn, styles.collectBtnDone]}
+            disabled
           >
-            <Text style={styles.collectText}>{voucherCollected ? "Collected" : "Collect"}</Text>
+            <Text style={styles.collectText}>Coming soon</Text>
           </Pressable>
         </View>
       </View>

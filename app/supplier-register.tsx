@@ -2,7 +2,6 @@ import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -13,10 +12,10 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
-import * as SecureStore from "expo-secure-store";
 import { ENTITY_NAMES } from "@/config/storefront";
 import { useAuth } from "@/context/AuthContext";
 import { fetchStoreProducts, getEntityClient } from "@/lib/base44";
+import { getPlatformStorageItem, setPlatformStorageItem } from "@/lib/platformStorage";
 import { COLORS } from "@/theme/tokens";
 
 const SUPPLIER_STORAGE_KEY = "kcd_express_supplier_profile";
@@ -48,24 +47,17 @@ interface SupplierProfile {
 
 async function loadLocalSupplier(): Promise<SupplierProfile | null> {
   try {
-    if (Platform.OS === "web" && typeof window !== "undefined" && window.localStorage) {
-      const raw = window.localStorage.getItem(SUPPLIER_STORAGE_KEY);
-      return raw ? (JSON.parse(raw) as SupplierProfile) : null;
-    }
-    const raw = await SecureStore.getItemAsync(SUPPLIER_STORAGE_KEY);
+    const raw = await getPlatformStorageItem(SUPPLIER_STORAGE_KEY);
     return raw ? (JSON.parse(raw) as SupplierProfile) : null;
-  } catch {
+  } catch (error) {
+    console.error("[Supplier storage] Could not load the saved supplier profile.", error);
     return null;
   }
 }
 
 async function saveLocalSupplier(profile: SupplierProfile): Promise<void> {
   const raw = JSON.stringify(profile);
-  if (Platform.OS === "web" && typeof window !== "undefined" && window.localStorage) {
-    window.localStorage.setItem(SUPPLIER_STORAGE_KEY, raw);
-    return;
-  }
-  await SecureStore.setItemAsync(SUPPLIER_STORAGE_KEY, raw);
+  await setPlatformStorageItem(SUPPLIER_STORAGE_KEY, raw);
 }
 
 export default function SupplierRegisterScreen() {
@@ -101,7 +93,7 @@ export default function SupplierRegisterScreen() {
       const saved = await loadLocalSupplier();
       if (saved) {
         setSupplier(saved);
-        setMode("add_product");
+        setMode(saved.status === "active" ? "add_product" : "register");
       }
       setLoadingInitial(false);
     })();
@@ -124,7 +116,7 @@ export default function SupplierRegisterScreen() {
         district: district.trim() || "Colombo",
         business_reg: businessReg.trim() || undefined,
         description: description.trim() || `${storeName.trim()} official store on KCD Express`,
-        status: "active",
+        status: "pending",
         created_at: new Date().toISOString(),
       };
 
@@ -138,17 +130,22 @@ export default function SupplierRegisterScreen() {
           if (created && typeof created.id === "string") {
             profile.id = created.id;
           }
+          if (created?.status === "active") {
+            profile.status = "active";
+          }
         }
-      } catch {
-        // Fallback to local profile if Base44 Supplier entity is not configured yet
+      } catch (error) {
+        console.error("[Supplier registration] Could not submit profile to Base44.", error);
       }
 
       await saveLocalSupplier(profile);
       setSupplier(profile);
-      setMode("add_product");
+      setMode(profile.status === "active" ? "add_product" : "register");
       Alert.alert(
-        "Supplier Registered!",
-        `Welcome ${profile.store_name}! You can now add products to KCD Express.`
+        profile.status === "active" ? "Supplier Registered" : "Registration Pending",
+        profile.status === "active"
+          ? `Welcome ${profile.store_name}!`
+          : "Your profile is saved. Product publishing will be available after supplier approval."
       );
     } finally {
       setSubmitting(false);
@@ -156,6 +153,10 @@ export default function SupplierRegisterScreen() {
   };
 
   const handleAddProduct = async () => {
+    if (supplier?.status !== "active") {
+      Alert.alert("Approval Required", "Wait for supplier approval before publishing products.");
+      return;
+    }
     if (!prodName.trim() || !prodPrice.trim()) {
       Alert.alert("Missing Details", "Please enter Product Name and Price (LKR).");
       return;
@@ -240,6 +241,10 @@ export default function SupplierRegisterScreen() {
               Alert.alert("Register First", "Please complete supplier registration first.");
               return;
             }
+            if (supplier.status !== "active") {
+              Alert.alert("Approval Pending", "Product publishing will open after approval.");
+              return;
+            }
             setMode("add_product");
           }}
         >
@@ -254,8 +259,14 @@ export default function SupplierRegisterScreen() {
           supplier ? (
             <View style={styles.card}>
               <View style={styles.verifiedBadge}>
-                <Ionicons name="checkmark-circle" size={20} color="#16A34A" />
-                <Text style={styles.verifiedText}>Registered Supplier</Text>
+                <Ionicons
+                  name={supplier.status === "active" ? "checkmark-circle" : "time-outline"}
+                  size={20}
+                  color={supplier.status === "active" ? "#16A34A" : "#D97706"}
+                />
+                <Text style={styles.verifiedText}>
+                  {supplier.status === "active" ? "Approved Supplier" : "Approval Pending"}
+                </Text>
               </View>
               <Text style={styles.storeTitle}>{supplier.store_name}</Text>
               <Text style={styles.metaText}>Owner: {supplier.owner_name}</Text>
@@ -263,12 +274,18 @@ export default function SupplierRegisterScreen() {
               <Text style={styles.metaText}>Phone: {supplier.phone}</Text>
               <Text style={styles.metaText}>Category: {supplier.category}</Text>
               <Text style={styles.metaText}>District: {supplier.district}</Text>
-              <Pressable
-                style={styles.primaryBtn}
-                onPress={() => setMode("add_product")}
-              >
-                <Text style={styles.primaryBtnText}>Add New Product</Text>
-              </Pressable>
+              {supplier.status === "active" ? (
+                <Pressable
+                  style={styles.primaryBtn}
+                  onPress={() => setMode("add_product")}
+                >
+                  <Text style={styles.primaryBtnText}>Add New Product</Text>
+                </Pressable>
+              ) : (
+                <Text style={styles.sectionSub}>
+                  Product publishing will be available after supplier approval.
+                </Text>
+              )}
             </View>
           ) : (
             <View style={styles.card}>

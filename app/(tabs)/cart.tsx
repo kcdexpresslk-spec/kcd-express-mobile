@@ -12,12 +12,10 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { ProductCard } from "@/components/ProductCard";
-import { StoreProduct, formatLkr } from "@/config/storefront";
+import { FREE_SHIPPING_THRESHOLD, StoreProduct, formatLkr } from "@/config/storefront";
 import { useCart } from "@/context/CartContext";
 import { fetchStoreProducts } from "@/lib/base44";
 import { COLORS } from "@/theme/tokens";
-
-const FREE_SHIPPING_GOAL = 3780;
 
 export default function CartScreen() {
   const router = useRouter();
@@ -25,6 +23,7 @@ export default function CartScreen() {
     items,
     selectedItems,
     allSelected,
+    itemCount,
     selectedCount,
     subtotal,
     savedAmount,
@@ -47,14 +46,14 @@ export default function CartScreen() {
     void loadMore();
   }, [loadMore]);
 
-  const remainingForFreeShip = Math.max(0, FREE_SHIPPING_GOAL - subtotal);
-  const progress = Math.min(1, subtotal / FREE_SHIPPING_GOAL);
+  const remainingForFreeShip = Math.max(0, FREE_SHIPPING_THRESHOLD - subtotal);
+  const progress = Math.min(1, subtotal / FREE_SHIPPING_THRESHOLD);
   const locationLabel = shippingAddress?.district || "Sri Lanka";
 
   return (
     <SafeAreaView style={styles.safe} edges={["top"]}>
       <View style={styles.header}>
-        <Text style={styles.headerTitle}>Cart ({items.length})</Text>
+        <Text style={styles.headerTitle}>Cart ({itemCount})</Text>
         <View style={styles.headerRight}>
           <Pressable
             style={styles.locPill}

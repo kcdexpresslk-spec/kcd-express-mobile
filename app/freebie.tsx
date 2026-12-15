@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   Image,
   Pressable,
   ScrollView,
@@ -102,11 +101,9 @@ export default function FreebieScreen() {
                       </View>
                       <Pressable
                         style={styles.getBtn}
-                        onPress={() =>
-                          Alert.alert("Freebie Selected", `Selected "${getProductTitle(item)}"!`)
-                        }
+                        disabled
                       >
-                        <Text style={styles.getBtnText}>Get it!</Text>
+                        <Text style={styles.getBtnText}>Coming soon</Text>
                       </Pressable>
                     </View>
                   </View>

@@ -1,4 +1,13 @@
-import React, { createContext, useCallback, useContext, useMemo, useState } from "react";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   ENTITY_NAMES,
   StoreProduct,
@@ -8,7 +17,15 @@ import {
   getProductTitle,
 } from "@/config/storefront";
 import { getEntityClient } from "@/lib/base44";
+import {
+  getPlatformStorageItem,
+  removePlatformStorageItem,
+  setPlatformStorageItem,
+} from "@/lib/platformStorage";
 import { useAuth } from "@/context/AuthContext";
+
+const CART_STORAGE_KEY = "kcd_express_cart";
+const SHIPPING_ADDRESS_STORAGE_KEY = "kcd_express_shipping_address";
 
 export interface CartItemEntry {
   key: string;
@@ -43,7 +60,6 @@ export interface PlaceOrderInput {
     address: string;
   };
   paymentMethod: string;
-  promoCode?: string;
   shippingFee?: number;
 }
 
@@ -71,12 +87,130 @@ interface CartContextValue {
 
 const CartContext = createContext<CartContextValue | undefined>(undefined);
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function isCartItemEntry(value: unknown): value is CartItemEntry {
+  if (!isRecord(value)) return false;
+  return (
+    typeof value.key === "string" &&
+    typeof value.productId === "string" &&
+    typeof value.name === "string" &&
+    typeof value.price === "number" &&
+    Number.isFinite(value.price) &&
+    typeof value.quantity === "number" &&
+    Number.isFinite(value.quantity) &&
+    value.quantity > 0 &&
+    typeof value.selected === "boolean"
+  );
+}
+
+function isShippingAddressData(value: unknown): value is ShippingAddressData {
+  if (!isRecord(value)) return false;
+  return (
+    typeof value.country === "string" &&
+    typeof value.name === "string" &&
+    typeof value.phone === "string" &&
+    typeof value.street === "string" &&
+    typeof value.province === "string" &&
+    typeof value.district === "string" &&
+    typeof value.area === "string" &&
+    typeof value.zip === "string" &&
+    typeof value.isDefault === "boolean"
+  );
+}
+
 export function CartProvider({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
   const [items, setItems] = useState<CartItemEntry[]>([]);
   const [shippingAddress, setShippingAddress] = useState<ShippingAddressData | null>(null);
+  const [storageReady, setStorageReady] = useState(false);
+  const storageQueue = useRef<Promise<void>>(Promise.resolve());
+  const cartChangedBeforeHydration = useRef(false);
+  const addressChangedBeforeHydration = useRef(false);
+
+  const updateShippingAddress = useCallback((address: ShippingAddressData) => {
+    addressChangedBeforeHydration.current = true;
+    setShippingAddress(address);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+
+    const hydrate = async () => {
+      let storageReadSucceeded = false;
+      try {
+        const [savedItems, savedAddress] = await Promise.all([
+          AsyncStorage.getItem(CART_STORAGE_KEY),
+          getPlatformStorageItem(SHIPPING_ADDRESS_STORAGE_KEY),
+        ]);
+        storageReadSucceeded = true;
+        if (!active) return;
+
+        if (savedItems) {
+          try {
+            const parsed: unknown = JSON.parse(savedItems);
+            if (Array.isArray(parsed)) {
+              const validItems = parsed.filter(isCartItemEntry);
+              if (validItems.length !== parsed.length) {
+                console.warn("[Cart storage] Ignored invalid saved cart entries.");
+              }
+              if (!cartChangedBeforeHydration.current) setItems(validItems);
+            } else {
+              console.warn("[Cart storage] Saved cart data was not an array.");
+            }
+          } catch (error) {
+            console.error("[Cart storage] Could not parse saved cart data.", error);
+          }
+        }
+
+        if (savedAddress) {
+          try {
+            const parsed: unknown = JSON.parse(savedAddress);
+            if (isShippingAddressData(parsed)) {
+              if (!addressChangedBeforeHydration.current) setShippingAddress(parsed);
+            } else {
+              console.warn("[Address storage] Ignored invalid saved address data.");
+            }
+          } catch (error) {
+            console.error("[Address storage] Could not parse saved address data.", error);
+          }
+        }
+      } catch (error) {
+        console.error("[Cart storage] Could not load saved cart or address.", error);
+      } finally {
+        if (active && storageReadSucceeded) setStorageReady(true);
+      }
+    };
+
+    void hydrate();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!storageReady) return;
+    const savedItems = JSON.stringify(items);
+    const savedAddress = shippingAddress ? JSON.stringify(shippingAddress) : null;
+
+    storageQueue.current = storageQueue.current
+      .then(async () => {
+        await AsyncStorage.setItem(CART_STORAGE_KEY, savedItems);
+        if (savedAddress) {
+          await setPlatformStorageItem(SHIPPING_ADDRESS_STORAGE_KEY, savedAddress);
+        } else {
+          await removePlatformStorageItem(SHIPPING_ADDRESS_STORAGE_KEY);
+        }
+      })
+      .catch((error: unknown) => {
+        console.error("[Cart storage] Could not save cart or address.", error);
+      });
+  }, [items, shippingAddress, storageReady]);
 
   const addToCart = useCallback((product: StoreProduct, qty = 1, variant?: string) => {
+    cartChangedBeforeHydration.current = true;
     const key = variant ? `${product.id}::${variant}` : product.id;
     const orig = getProductOriginalPrice(product);
     const storeName =
@@ -111,6 +245,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const updateQuantity = useCallback((key: string, quantity: number) => {
+    cartChangedBeforeHydration.current = true;
     setItems((prev) => {
       if (quantity <= 0) {
         return prev.filter((item) => item.key !== key);
@@ -120,6 +255,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const toggleSelect = useCallback((key: string) => {
+    cartChangedBeforeHydration.current = true;
     setItems((prev) =>
       prev.map((item) => (item.key === key ? { ...item, selected: !item.selected } : item))
     );
@@ -131,6 +267,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   );
 
   const toggleSelectAll = useCallback(() => {
+    cartChangedBeforeHydration.current = true;
     setItems((prev) => {
       const next = !prev.every((i) => i.selected);
       return prev.map((item) => ({ ...item, selected: next }));
@@ -138,14 +275,17 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const removeFromCart = useCallback((key: string) => {
+    cartChangedBeforeHydration.current = true;
     setItems((prev) => prev.filter((item) => item.key !== key));
   }, []);
 
   const removeSelected = useCallback(() => {
+    cartChangedBeforeHydration.current = true;
     setItems((prev) => prev.filter((item) => !item.selected));
   }, []);
 
   const clearCart = useCallback(() => {
+    cartChangedBeforeHydration.current = true;
     setItems([]);
   }, []);
 
@@ -179,16 +319,20 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
   const placeOrder = useCallback(
     async (input?: PlaceOrderInput) => {
-      const orderItems = selectedItems.length > 0 ? selectedItems : items;
+      const orderItems = selectedItems;
       if (orderItems.length === 0) {
-        return { ok: false, message: "Your cart is empty." };
+        return { ok: false, message: "Select at least one item before placing an order." };
       }
       if (!user) {
         return { ok: false, message: "Please sign in with Google before placing an order." };
       }
 
       const shippingFee = input?.shippingFee ?? 0;
-      const total = Math.max(0, subtotal + shippingFee);
+      const orderSubtotal = orderItems.reduce(
+        (sum, item) => sum + item.price * item.quantity,
+        0
+      );
+      const total = Math.max(0, orderSubtotal + shippingFee);
 
       try {
         const orderEntity = getEntityClient<{ id: string }>(ENTITY_NAMES.Order);
@@ -199,7 +343,6 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
           total,
           shipping_fee: shippingFee,
           payment_method: input?.paymentMethod ?? "Cash on Delivery",
-          promo_code: input?.promoCode || undefined,
           shipping_address: input?.shippingAddress,
           items: orderItems.map((item) => ({
             product_id: item.productId,
@@ -224,7 +367,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         return { ok: false, message };
       }
     },
-    [items, selectedItems, subtotal, user]
+    [selectedItems, user]
   );
 
   return (
@@ -238,7 +381,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         subtotal,
         savedAmount,
         shippingAddress,
-        setShippingAddress,
+        setShippingAddress: updateShippingAddress,
         addToCart,
         updateQuantity,
         toggleSelect,

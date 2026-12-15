@@ -1,6 +1,5 @@
 import React, { useState } from "react";
 import {
-  Alert,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -11,62 +10,20 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { formatLkr } from "@/config/storefront";
-import { useCart } from "@/context/CartContext";
+import { PAYMENT_METHODS, PaymentMethodId } from "@/config/paymentMethods";
 import { COLORS } from "@/theme/tokens";
-
-const METHODS = [
-  { id: "Credit/Debit Card", label: "Credit/Debit Card", icon: "card-outline" as const, badges: true },
-  { id: "PayPal", label: "PayPal", icon: "logo-paypal" as const, badges: false },
-  { id: "Apple Pay", label: "Apple Pay", icon: "logo-apple" as const, badges: false },
-  { id: "Cash on Delivery", label: "Cash on Delivery", icon: "cash-outline" as const, badges: false },
-];
 
 export default function PaymentMethodsScreen() {
   const { total } = useLocalSearchParams<{ total?: string }>();
   const router = useRouter();
-  const { subtotal, shippingAddress, placeOrder } = useCart();
-
-  const [selected, setSelected] = useState<string>("");
-  const [submitting, setSubmitting] = useState(false);
+  const [selected, setSelected] = useState<PaymentMethodId>("Cash on Delivery");
 
   const parsed = Number(total);
-  const amount = Number.isFinite(parsed) && parsed > 0 ? parsed : subtotal;
+  const amount = Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
 
-  const handlePayNow = async () => {
-    if (!selected) return;
-    if (selected === "Credit/Debit Card") {
-      router.push({ pathname: "/card-payment", params: { total: String(amount) } });
-      return;
-    }
-    setSubmitting(true);
-    try {
-      const addrStr = shippingAddress
-        ? `${shippingAddress.street}, ${shippingAddress.area}, ${shippingAddress.district}, ${shippingAddress.province}, ${shippingAddress.zip}`
-        : "Sri Lanka";
-      const res = await placeOrder({
-        shippingAddress: {
-          name: shippingAddress?.name || "Customer",
-          phone: shippingAddress?.phone || "+94",
-          address: addrStr,
-        },
-        paymentMethod: selected,
-      });
-      if (res.ok) {
-        router.replace({
-          pathname: "/order-placed",
-          params: {
-            orderId: res.orderId || "",
-            total: String(amount),
-            method: selected,
-            address: addrStr,
-          },
-        });
-      } else {
-        Alert.alert("Payment", res.message);
-      }
-    } finally {
-      setSubmitting(false);
-    }
+  const handleContinue = () => {
+    if (selected !== "Cash on Delivery") return;
+    router.back();
   };
 
   return (
@@ -79,7 +36,7 @@ export default function PaymentMethodsScreen() {
           <Text style={styles.headerTitle}>Payment methods</Text>
           <View style={styles.safeRow}>
             <Ionicons name="shield-checkmark" size={14} color={COLORS.commitmentGreen} />
-            <Text style={styles.safeText}>Your payment information is safe with us</Text>
+            <Text style={styles.safeText}>Choose an available payment option</Text>
           </View>
         </View>
       </View>
@@ -104,13 +61,17 @@ export default function PaymentMethodsScreen() {
       </View>
 
       <ScrollView contentContainerStyle={styles.content}>
-        {METHODS.map((m) => {
+        {PAYMENT_METHODS.map((m) => {
           const active = selected === m.id;
           return (
             <Pressable
               key={m.id}
-              style={styles.methodRow}
-              onPress={() => setSelected(m.id)}
+              style={[styles.methodRow, !m.available && styles.disabledMethodRow]}
+              disabled={!m.available}
+              accessibilityState={{ disabled: !m.available, selected: active }}
+              onPress={() => {
+                if (m.available) setSelected(m.id);
+              }}
             >
               <View style={[styles.radioOuter, active && styles.radioOuterActive]}>
                 {active ? <View style={styles.radioInner} /> : null}
@@ -121,6 +82,9 @@ export default function PaymentMethodsScreen() {
                     <Ionicons name={m.icon} size={18} color={COLORS.ink} />
                   </View>
                   <Text style={styles.methodLabel}>{m.label}</Text>
+                  {!m.available ? (
+                    <Text style={styles.comingSoon}>Coming soon</Text>
+                  ) : null}
                 </View>
                 {m.badges ? (
                   <View style={styles.brandBadges}>
@@ -142,11 +106,11 @@ export default function PaymentMethodsScreen() {
           Total: <Text style={styles.totalBold}>{formatLkr(amount)}</Text>
         </Text>
         <Pressable
-          style={[styles.payBtn, (!selected || submitting) && styles.payBtnDisabled]}
-          disabled={!selected || submitting}
-          onPress={() => void handlePayNow()}
+          style={styles.payBtn}
+          disabled={selected !== "Cash on Delivery"}
+          onPress={handleContinue}
         >
-          <Text style={styles.payBtnText}>{submitting ? "Processing..." : "Pay now"}</Text>
+          <Text style={styles.payBtnText}>Continue</Text>
         </Pressable>
       </View>
     </SafeAreaView>
@@ -201,6 +165,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: COLORS.surfaceMuted,
   },
+  disabledMethodRow: { opacity: 0.55 },
   radioOuter: {
     width: 22,
     height: 22,
@@ -223,6 +188,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   methodLabel: { fontSize: 15.5, fontWeight: "700", color: COLORS.ink },
+  comingSoon: { fontSize: 11, color: COLORS.inkSubtle, fontWeight: "600" },
   brandBadges: { flexDirection: "row", gap: 6, flexWrap: "wrap" },
   brandChip: {
     backgroundColor: "#EFF6FF",
@@ -248,6 +214,5 @@ const styles = StyleSheet.create({
     paddingHorizontal: 42,
     paddingVertical: 13,
   },
-  payBtnDisabled: { backgroundColor: "#FDA4AF" },
   payBtnText: { color: "#FFFFFF", fontSize: 15.5, fontWeight: "800" },
 });

@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   FlatList,
   Image,
   Pressable,
@@ -23,17 +22,9 @@ import {
 import { fetchStoreProducts } from "@/lib/base44";
 import { COLORS } from "@/theme/tokens";
 
-const STREAK_DAYS = [
-  { label: "Today", gems: 1400, unlocked: true },
-  { label: "Day 2", gems: 1700, unlocked: false },
-  { label: "Day 3", gems: 1800, unlocked: false },
-  { label: "Day 4", gems: 1800, unlocked: false },
-];
-
 export default function GemsScreen() {
   const router = useRouter();
-  const [balance, setBalance] = useState(6100);
-  const [collectedToday, setCollectedToday] = useState(false);
+  const balance = 0;
   const [activeTab, setActiveTab] = useState<"gems" | "viewed" | "off50">("gems");
   const [search, setSearch] = useState("");
   const [products, setProducts] = useState<StoreProduct[]>([]);
@@ -52,13 +43,6 @@ export default function GemsScreen() {
   useEffect(() => {
     void loadItems();
   }, [loadItems]);
-
-  const handleCollect = () => {
-    if (collectedToday) return;
-    setCollectedToday(true);
-    setBalance((prev) => prev + 1400);
-    Alert.alert("Gems Collected", "You collected 1,400 Gems!");
-  };
 
   const filtered = products.filter((p) => {
     const matchesSearch = getProductTitle(p)
@@ -106,6 +90,9 @@ export default function GemsScreen() {
               </Text>
               <Ionicons name="diamond" size={15} color="#A855F7" />
             </View>
+            <Text style={styles.rewardsNotice}>
+              Gems balances and rewards are not active yet.
+            </Text>
 
             <View style={styles.checkInCard}>
               <Text style={styles.checkInHeadline}>
@@ -113,7 +100,12 @@ export default function GemsScreen() {
               </Text>
 
               <View style={styles.daysRow}>
-                {STREAK_DAYS.map((day) => (
+                {[
+                  { label: "Today", gems: 1400, unlocked: true },
+                  { label: "Day 2", gems: 1700, unlocked: false },
+                  { label: "Day 3", gems: 1800, unlocked: false },
+                  { label: "Day 4", gems: 1800, unlocked: false },
+                ].map((day) => (
                   <View
                     key={day.label}
                     style={[styles.dayCard, day.unlocked && styles.dayCardActive]}
@@ -132,12 +124,10 @@ export default function GemsScreen() {
               </View>
 
               <Pressable
-                style={[styles.collectBtn, collectedToday && styles.collectBtnDone]}
-                onPress={handleCollect}
+                style={[styles.collectBtn, styles.collectBtnDone]}
+                disabled
               >
-                <Text style={styles.collectBtnText}>
-                  {collectedToday ? "Collected 1400 Gems" : "Collect 1400"}
-                </Text>
+                <Text style={styles.collectBtnText}>Coming soon</Text>
               </Pressable>
             </View>
 
@@ -155,7 +145,11 @@ export default function GemsScreen() {
               ).map((t) => {
                 const active = activeTab === t.id;
                 return (
-                  <Pressable key={t.id} onPress={() => setActiveTab(t.id)}>
+                  <Pressable
+                    key={t.id}
+                    disabled={t.id === "viewed"}
+                    onPress={() => setActiveTab(t.id)}
+                  >
                     <Text style={[styles.tabText, active && styles.tabTextActive]}>{t.label}</Text>
                   </Pressable>
                 );
@@ -247,6 +241,7 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   balanceText: { fontSize: 12.5, fontWeight: "700", color: COLORS.ink },
+  rewardsNotice: { fontSize: 12, color: COLORS.inkSubtle, textAlign: "center" },
   checkInCard: {
     backgroundColor: "#FFFFFF",
     borderRadius: 14,

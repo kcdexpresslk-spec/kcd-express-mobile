@@ -3,6 +3,7 @@ import { Image, Pressable, StyleProp, StyleSheet, Text, View, ViewStyle } from "
 import { Ionicons } from "@expo/vector-icons";
 import {
   StoreProduct,
+  FREE_SHIPPING_THRESHOLD,
   formatLkr,
   getProductDiscountPercent,
   getProductImage,
@@ -103,7 +104,7 @@ export function ProductCard({
           <View style={styles.freeShipRow}>
             <Ionicons name="car" size={12} color={COLORS.commitmentGreen} />
             <Text style={styles.freeShipText} numberOfLines={1}>
-              Free shipping over Rs.3,780.12
+              Free shipping over {formatLkr(FREE_SHIPPING_THRESHOLD)}
             </Text>
           </View>
         ) : null}
@@ -113,7 +114,7 @@ export function ProductCard({
             <Text style={styles.voucherIconText}>%</Text>
           </View>
           <Text style={styles.voucherText} numberOfLines={1}>
-            Rs.755 off on Rs.5,650
+            Promotions may be available at checkout
           </Text>
         </View>
 

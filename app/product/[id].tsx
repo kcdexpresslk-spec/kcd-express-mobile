@@ -16,6 +16,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { ProductCard } from "@/components/ProductCard";
 import {
   StoreProduct,
+  FREE_SHIPPING_THRESHOLD,
   formatLkr,
   getProductDiscountPercent,
   getProductImages,
@@ -118,7 +119,7 @@ export default function ProductDetailScreen() {
     typeof product.store_name === "string" && product.store_name.trim().length > 0
       ? product.store_name.trim()
       : "KCD Official Store";
-  const freeShipThreshold = 3776.14;
+  const freeShipThreshold = FREE_SHIPPING_THRESHOLD;
   const freeShipProgress = Math.min(1, subtotal / freeShipThreshold);
 
   return (
@@ -240,7 +241,7 @@ export default function ProductDetailScreen() {
               <View style={styles.pctTag}>
                 <Text style={styles.pctTagText}>%</Text>
               </View>
-              <Text style={styles.offerRedText}>Rs.755.00 off on Rs.5,650.00</Text>
+              <Text style={styles.offerRedText}>Promotions may be available at checkout</Text>
               <Ionicons name="chevron-forward" size={15} color={COLORS.inkLight} />
             </View>
             <Pressable style={styles.offerLine} onPress={() => router.push("/choice-zone")}>

@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  Alert,
   Image,
   NativeScrollEvent,
   NativeSyntheticEvent,
@@ -212,7 +211,7 @@ export default function HomeScreen() {
               <Pressable
                 key={c.off}
                 style={styles.couponTile}
-                onPress={() => Alert.alert("Coupon Claimed", `${c.off} added to your account!`)}
+                disabled
               >
                 <Text style={styles.couponOff} numberOfLines={1} adjustsFontSizeToFit>
                   {c.off}
@@ -221,7 +220,7 @@ export default function HomeScreen() {
                   {c.min}
                 </Text>
                 <View style={styles.couponDash} />
-                <Text style={styles.couponGet}>Get now ›</Text>
+                <Text style={styles.couponGet}>Coming soon</Text>
               </Pressable>
             ))}
           </View>
