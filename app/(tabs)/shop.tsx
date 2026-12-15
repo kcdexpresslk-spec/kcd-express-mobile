@@ -24,6 +24,7 @@ import {
 import { useCart } from "@/context/CartContext";
 import { fetchStoreProducts } from "@/lib/base44";
 import { COLORS } from "@/theme/tokens";
+import { useResponsiveLayout } from "@/hooks/useResponsiveLayout";
 
 const DEFAULT_SIDEBAR_CATS = [
   "For you",
@@ -40,11 +41,16 @@ const DEFAULT_SIDEBAR_CATS = [
 export default function ShopScreen() {
   const router = useRouter();
   const { addToCart } = useCart();
+  const { productColumns } = useResponsiveLayout();
 
   const [products, setProducts] = useState<StoreProduct[]>([]);
   const [search, setSearch] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("For you");
   const [filterChip, setFilterChip] = useState<"For you" | "Deals" | "Trends">("For you");
+  const [sortBy, setSortBy] = useState<"default" | "priceLow" | "priceHigh" | "rating">("default");
+  const [maxPrice, setMaxPrice] = useState<number | null>(null);
+  const [minRating, setMinRating] = useState<number>(0);
+  const [inStockOnly, setInStockOnly] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -82,19 +88,27 @@ export default function ShopScreen() {
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return products.filter((p) => {
+    const list = products.filter((p) => {
       const catMatches =
         selectedCategory === "For you" ||
         String(p.category ?? "").toLowerCase() === selectedCategory.toLowerCase();
       const title = getProductTitle(p).toLowerCase();
       const desc = String(p.description ?? "").toLowerCase();
       const queryMatches = !q || title.includes(q) || desc.includes(q);
+      const priceMatches = maxPrice === null || getProductPrice(p) <= maxPrice;
+      const ratingMatches = Number(p.rating ?? 0) >= minRating;
+      const stockMatches =
+        !inStockOnly || p.in_stock !== false && (typeof p.stock !== "number" || p.stock > 0);
       const chipMatches =
         filterChip === "For you" ||
         (filterChip === "Deals" ? Boolean(p.is_super_deal || p.original_price) : true);
-      return catMatches && queryMatches && chipMatches;
+      return catMatches && queryMatches && priceMatches && ratingMatches && stockMatches && chipMatches;
     });
-  }, [products, search, selectedCategory, filterChip]);
+    if (sortBy === "priceLow") return [...list].sort((a, b) => getProductPrice(a) - getProductPrice(b));
+    if (sortBy === "priceHigh") return [...list].sort((a, b) => getProductPrice(b) - getProductPrice(a));
+    if (sortBy === "rating") return [...list].sort((a, b) => Number(b.rating ?? 0) - Number(a.rating ?? 0));
+    return list;
+  }, [products, search, selectedCategory, filterChip, maxPrice, minRating, inStockOnly, sortBy]);
 
   return (
     <SafeAreaView style={styles.safe} edges={["top"]}>
@@ -179,6 +193,48 @@ export default function ShopScreen() {
               );
             })}
           </View>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.filterBar}
+          >
+            {([
+              { id: "default", label: "Recommended" },
+              { id: "priceLow", label: "Price: Low" },
+              { id: "priceHigh", label: "Price: High" },
+              { id: "rating", label: "Top rated" },
+            ] as const).map((sort) => (
+              <Pressable
+                key={sort.id}
+                style={[styles.filterChip, sortBy === sort.id && styles.filterChipActive]}
+                onPress={() => setSortBy(sort.id)}
+              >
+                <Text
+                  style={[styles.filterChipText, sortBy === sort.id && styles.filterChipTextActive]}
+                >
+                  {sort.label}
+                </Text>
+              </Pressable>
+            ))}
+            <Pressable
+              style={[styles.filterChip, minRating === 4 && styles.filterChipActive]}
+              onPress={() => setMinRating((current) => current === 4 ? 0 : 4)}
+            >
+              <Text style={styles.filterChipText}>Rating 4+</Text>
+            </Pressable>
+            <Pressable
+              style={[styles.filterChip, inStockOnly && styles.filterChipActive]}
+              onPress={() => setInStockOnly((current) => !current)}
+            >
+              <Text style={styles.filterChipText}>In stock</Text>
+            </Pressable>
+            <Pressable
+              style={[styles.filterChip, maxPrice === 5000 && styles.filterChipActive]}
+              onPress={() => setMaxPrice((current) => current === 5000 ? null : 5000)}
+            >
+              <Text style={styles.filterChipText}>Under Rs.5,000</Text>
+            </Pressable>
+          </ScrollView>
 
           {loading ? (
             <View style={styles.centered}>
@@ -190,9 +246,10 @@ export default function ShopScreen() {
             </View>
           ) : (
             <FlatList
+              key={productColumns}
               data={filtered}
               keyExtractor={(item) => item.id}
-              numColumns={2}
+              numColumns={productColumns}
               columnWrapperStyle={styles.paneRow}
               contentContainerStyle={styles.paneContent}
               refreshControl={
@@ -213,7 +270,10 @@ export default function ShopScreen() {
                 const img = getProductImage(item);
                 return (
                   <Pressable
-                    style={styles.miniCard}
+                    style={[
+                      styles.miniCard,
+                      { maxWidth: `${100 / productColumns - 1}%` },
+                    ]}
                     onPress={() => router.push(`/product/${item.id}`)}
                   >
                     {img ? (
@@ -350,6 +410,7 @@ const styles = StyleSheet.create({
   filterChipText: { fontSize: 12, fontWeight: "600", color: COLORS.inkMuted },
   filterChipTextActive: { color: COLORS.brandRed, fontWeight: "800" },
   paneContent: { padding: 10, gap: 10 },
+  filterBar: { paddingHorizontal: 10, paddingBottom: 8, gap: 6 },
   paneRow: { gap: 8 },
   miniCard: {
     flex: 1,

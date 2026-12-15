@@ -15,9 +15,11 @@ import { ENTITY_NAMES, StoreOrder, StoreProduct, formatLkr } from "@/config/stor
 import { useAuth } from "@/context/AuthContext";
 import { fetchStoreProducts, getEntityClient } from "@/lib/base44";
 import { COLORS } from "@/theme/tokens";
+import { useResponsiveLayout } from "@/hooks/useResponsiveLayout";
 
 export default function AccountScreen() {
   const router = useRouter();
+  const { productColumns } = useResponsiveLayout();
   const { user, loading, signOut, refreshUser } = useAuth();
   const [orders, setOrders] = useState<StoreOrder[]>([]);
   const [ordersLoading, setOrdersLoading] = useState(false);
@@ -58,9 +60,10 @@ export default function AccountScreen() {
   return (
     <SafeAreaView style={styles.safe} edges={["top"]}>
       <FlatList
+        key={productColumns}
         data={recommended}
         keyExtractor={(item) => item.id}
-        numColumns={2}
+        numColumns={productColumns}
         columnWrapperStyle={styles.gridRow}
         contentContainerStyle={styles.content}
         ListHeaderComponent={
@@ -108,7 +111,7 @@ export default function AccountScreen() {
             <View style={styles.card}>
               <View style={styles.cardTop}>
                 <Text style={styles.cardTitle}>My Orders</Text>
-                <Pressable onPress={() => !user && router.push("/login")}>
+                <Pressable onPress={() => router.push(user ? "/orders" : "/login")}>
                   <Text style={styles.viewAllText}>View All ›</Text>
                 </Pressable>
               </View>
@@ -191,6 +194,48 @@ export default function AccountScreen() {
               </View>
             </View>
 
+            <View style={styles.card}>
+              <Text style={styles.cardTitle}>My Account</Text>
+              <View style={styles.accountMenuGrid}>
+                {[
+                  {
+                    label: "Addresses",
+                    icon: "location-outline" as const,
+                    route: "/addresses",
+                  },
+                  {
+                    label: "Security",
+                    icon: "shield-checkmark-outline" as const,
+                    route: "/security",
+                  },
+                  {
+                    label: "All Orders",
+                    icon: "receipt-outline" as const,
+                    route: "/orders",
+                  },
+                  {
+                    label: "Notifications",
+                    icon: "notifications-outline" as const,
+                    route: "/notifications",
+                  },
+                  {
+                    label: "Wishlist",
+                    icon: "heart-outline" as const,
+                    route: "/wishlist",
+                  },
+                ].map((item) => (
+                  <Pressable
+                    key={item.label}
+                    style={styles.accountMenuItem}
+                    onPress={() => router.push(item.route)}
+                  >
+                    <Ionicons name={item.icon} size={21} color={COLORS.ink} />
+                    <Text style={styles.accountMenuText}>{item.label}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            </View>
+
             <Pressable
               style={styles.storeBannerCard}
               onPress={() => router.push("/store/KCD%20Official%20Store" as any)}
@@ -215,7 +260,10 @@ export default function AccountScreen() {
         renderItem={({ item }) => (
           <ProductCard
             product={item}
-            containerStyle={{ flex: 1, maxWidth: "48.8%" }}
+            containerStyle={{
+              flex: 1,
+              maxWidth: `${100 / productColumns - 1}%`,
+            }}
             onPress={() => router.push(`/product/${item.id}`)}
           />
         )}
@@ -287,6 +335,19 @@ const styles = StyleSheet.create({
   cardTitle: { fontSize: 15.5, fontWeight: "800", color: COLORS.ink },
   viewAllText: { fontSize: 12.5, color: COLORS.inkSubtle, fontWeight: "600" },
   fourColRow: { flexDirection: "row", justifyContent: "space-between" },
+  accountMenuGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    marginTop: 10,
+  },
+  accountMenuItem: {
+    width: "25%",
+    minHeight: 58,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+  },
+  accountMenuText: { fontSize: 11.5, fontWeight: "700", color: COLORS.ink },
   statusItem: { flex: 1, alignItems: "center", gap: 6 },
   statusLabel: { fontSize: 11.5, fontWeight: "600", color: COLORS.ink },
   iconBg: {

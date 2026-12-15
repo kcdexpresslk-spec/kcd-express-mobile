@@ -27,6 +27,8 @@ import {
 } from "@/config/storefront";
 import { fetchStoreProducts } from "@/lib/base44";
 import { COLORS } from "@/theme/tokens";
+import { useResponsiveLayout } from "@/hooks/useResponsiveLayout";
+import { ResponsiveContainer } from "@/components/ResponsiveContainer";
 
 const QUICK_CATS = [
   { id: "For you", icon: "heart" as const, color: COLORS.brandRed },
@@ -44,6 +46,7 @@ const COUPONS = [
 
 export default function HomeScreen() {
   const router = useRouter();
+  const { productColumns, isDesktop, containerPadding } = useResponsiveLayout();
 
   const [products, setProducts] = useState<StoreProduct[]>(PREVIEW_PRODUCTS);
   const [search, setSearch] = useState("");
@@ -78,15 +81,6 @@ export default function HomeScreen() {
       return catOk && qOk;
     });
   }, [products, search, selectedCat]);
-
-  const leftCol = useMemo(
-    () => feedProducts.filter((_, idx) => idx % 2 === 0),
-    [feedProducts]
-  );
-  const rightCol = useMemo(
-    () => feedProducts.filter((_, idx) => idx % 2 === 1),
-    [feedProducts]
-  );
 
   const handleScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const y = e.nativeEvent.contentOffset.y;
@@ -164,7 +158,10 @@ export default function HomeScreen() {
 
       <ScrollView
         style={{ flex: 1 }}
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[
+          styles.scrollContent,
+          isDesktop ? { paddingHorizontal: containerPadding } : undefined,
+        ]}
         onScroll={handleScroll}
         scrollEventThrottle={16}
         refreshControl={
@@ -321,28 +318,20 @@ export default function HomeScreen() {
             <Text style={styles.emptyText}>No products in "{selectedCat}".</Text>
           </View>
         ) : (
-          <View style={styles.masonryRow}>
-            <View style={styles.masonryCol}>
-              {leftCol.map((item, idx) => (
-                <ProductCard
-                  key={item.id}
-                  product={item}
-                  aspectRatio={idx % 2 === 0 ? 0.88 : 1.04}
-                  onPress={() => router.push(`/product/${item.id}`)}
-                />
-              ))}
-            </View>
-            <View style={styles.masonryCol}>
-              {rightCol.map((item, idx) => (
-                <ProductCard
-                  key={item.id}
-                  product={item}
-                  aspectRatio={idx % 2 === 0 ? 1.05 : 0.9}
-                  onPress={() => router.push(`/product/${item.id}`)}
-                />
-              ))}
-            </View>
-          </View>
+          <ResponsiveContainer style={styles.feedGrid}>
+            {feedProducts.map((item, idx) => (
+              <ProductCard
+                key={item.id}
+                product={item}
+                aspectRatio={isDesktop ? 1.08 : idx % 2 === 0 ? 0.88 : 1.04}
+                containerStyle={{
+                  width: `${100 / productColumns - 0.5}%`,
+                  maxWidth: `${100 / productColumns - 0.5}%`,
+                }}
+                onPress={() => router.push(`/product/${item.id}`)}
+              />
+            ))}
+          </ResponsiveContainer>
         )}
       </ScrollView>
     </SafeAreaView>
@@ -531,14 +520,10 @@ const styles = StyleSheet.create({
   catLabelActive: { color: COLORS.ink, fontWeight: "800" },
   catIndicator: { width: 18, height: 2.5, borderRadius: 2, backgroundColor: "transparent" },
   catIndicatorActive: { backgroundColor: COLORS.ink },
-  masonryRow: {
+  feedGrid: {
     flexDirection: "row",
+    flexWrap: "wrap",
     alignItems: "flex-start",
-    paddingHorizontal: 10,
-    gap: 8,
-  },
-  masonryCol: {
-    flex: 1,
     gap: 8,
   },
   centered: { paddingVertical: 32, alignItems: "center" },

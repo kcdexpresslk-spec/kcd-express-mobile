@@ -38,6 +38,7 @@ export interface CartItemEntry {
   storeName?: string;
   quantity: number;
   selected: boolean;
+  stock?: number;
 }
 
 export interface ShippingAddressData {
@@ -213,6 +214,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     cartChangedBeforeHydration.current = true;
     const key = variant ? `${product.id}::${variant}` : product.id;
     const orig = getProductOriginalPrice(product);
+    const stock = typeof product.stock === "number" ? product.stock : undefined;
+    const requestedQuantity = stock === undefined ? Math.max(1, qty) : Math.max(1, Math.min(qty, stock));
     const storeName =
       typeof product.store_name === "string" && product.store_name.trim().length > 0
         ? product.store_name.trim()
@@ -222,7 +225,14 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       if (existing) {
         return prev.map((item) =>
           item.key === key
-            ? { ...item, quantity: item.quantity + qty, selected: true }
+            ? {
+                ...item,
+                quantity:
+                  stock === undefined
+                    ? item.quantity + requestedQuantity
+                    : Math.min(stock, item.quantity + requestedQuantity),
+                selected: true,
+              }
             : item
         );
       }
@@ -237,8 +247,9 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
           image: getProductImage(product),
           variant,
           storeName,
-          quantity: qty,
+          quantity: requestedQuantity,
           selected: true,
+          stock,
         },
       ];
     });
@@ -250,7 +261,17 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       if (quantity <= 0) {
         return prev.filter((item) => item.key !== key);
       }
-      return prev.map((item) => (item.key === key ? { ...item, quantity } : item));
+      return prev.map((item) =>
+        item.key === key
+          ? {
+              ...item,
+              quantity:
+                typeof item.stock === "number"
+                  ? Math.max(1, Math.min(quantity, item.stock))
+                  : quantity,
+            }
+          : item
+      );
     });
   }, []);
 

@@ -16,6 +16,7 @@ import { ProductCard } from "@/components/ProductCard";
 import { StoreProduct, getProductTitle } from "@/config/storefront";
 import { fetchStoreProducts } from "@/lib/base44";
 import { COLORS } from "@/theme/tokens";
+import { useResponsiveLayout } from "@/hooks/useResponsiveLayout";
 
 function formatCountdown(secondsLeft: number): string {
   const hrs = Math.floor(secondsLeft / 3600);
@@ -26,6 +27,7 @@ function formatCountdown(secondsLeft: number): string {
 
 export default function DealsScreen() {
   const router = useRouter();
+  const { productColumns } = useResponsiveLayout();
 
   const [products, setProducts] = useState<StoreProduct[]>([]);
   const [search, setSearch] = useState("");
@@ -123,9 +125,10 @@ export default function DealsScreen() {
         </View>
       ) : (
         <FlatList
+          key={productColumns}
           data={dealItems}
           keyExtractor={(item) => item.id}
-          numColumns={2}
+          numColumns={productColumns}
           columnWrapperStyle={styles.gridRow}
           contentContainerStyle={styles.gridContent}
           refreshControl={
@@ -145,7 +148,10 @@ export default function DealsScreen() {
           renderItem={({ item }) => (
             <ProductCard
               product={item}
-              containerStyle={{ flex: 1, maxWidth: "48.8%" }}
+              containerStyle={{
+                flex: 1,
+                maxWidth: `${100 / productColumns - 1}%`,
+              }}
               countdownLabel={activeTab === "flash" ? timerText : undefined}
               onPress={() => router.push(`/product/${item.id}`)}
             />

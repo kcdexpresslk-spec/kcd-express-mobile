@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
-  Dimensions,
   Image,
   Modal,
   Pressable,
@@ -27,18 +26,19 @@ import {
 import { useCart } from "@/context/CartContext";
 import { fetchStoreProductById, fetchStoreProducts } from "@/lib/base44";
 import { COLORS } from "@/theme/tokens";
-
-const SCREEN_WIDTH = Dimensions.get("window").width;
+import { useResponsiveLayout } from "@/hooks/useResponsiveLayout";
+import { useWishlist } from "@/context/WishlistContext";
 
 export default function ProductDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const { addToCart, itemCount, subtotal } = useCart();
+  const { isWishlisted, toggleWishlist } = useWishlist();
+  const { width: screenWidth, isDesktop } = useResponsiveLayout();
 
   const [product, setProduct] = useState<StoreProduct | null>(null);
   const [related, setRelated] = useState<StoreProduct[]>([]);
   const [loading, setLoading] = useState(true);
-  const [favorite, setFavorite] = useState(false);
   const [activeImageIdx, setActiveImageIdx] = useState(0);
 
   const [pickerVisible, setPickerVisible] = useState(false);
@@ -151,7 +151,7 @@ export default function ProductDetailScreen() {
               pagingEnabled
               showsHorizontalScrollIndicator={false}
               onMomentumScrollEnd={(e) => {
-                const idx = Math.round(e.nativeEvent.contentOffset.x / SCREEN_WIDTH);
+                const idx = Math.round(e.nativeEvent.contentOffset.x / screenWidth);
                 setActiveImageIdx(idx);
               }}
             >
@@ -159,13 +159,13 @@ export default function ProductDetailScreen() {
                 <Image
                   key={`${uri}-${i}`}
                   source={{ uri }}
-                  style={styles.heroImage}
+                  style={[styles.heroImage, { width: screenWidth }]}
                   resizeMode="cover"
                 />
               ))}
             </ScrollView>
           ) : (
-            <View style={[styles.heroImage, styles.heroPlaceholder]}>
+            <View style={[styles.heroImage, { width: screenWidth }, styles.heroPlaceholder]}>
               <Ionicons name="cube-outline" size={54} color={COLORS.inkLight} />
             </View>
           )}
@@ -188,11 +188,17 @@ export default function ProductDetailScreen() {
                 {Math.max(images.length, 1)} | Review
               </Text>
             </View>
-            <Pressable style={styles.heartBtn} onPress={() => setFavorite((prev) => !prev)}>
+            <Pressable
+              style={styles.heartBtn}
+              onPress={() => toggleWishlist(product)}
+              accessibilityLabel={
+                isWishlisted(product.id) ? "Remove from wishlist" : "Add to wishlist"
+              }
+            >
               <Ionicons
-                name={favorite ? "heart" : "heart-outline"}
+                name={isWishlisted(product.id) ? "heart" : "heart-outline"}
                 size={20}
-                color={favorite ? COLORS.brandRed : COLORS.ink}
+                color={isWishlisted(product.id) ? COLORS.brandRed : COLORS.ink}
               />
             </Pressable>
           </View>
@@ -530,7 +536,7 @@ const styles = StyleSheet.create({
   coinMiniText: { fontSize: 11.5, fontWeight: "800", color: COLORS.ink },
   scrollContent: { paddingBottom: 18, gap: 8 },
   galleryWrap: { position: "relative", backgroundColor: COLORS.surface },
-  heroImage: { width: SCREEN_WIDTH, height: 320 },
+  heroImage: { height: 320 },
   heroPlaceholder: {
     backgroundColor: COLORS.surfaceMuted,
     alignItems: "center",

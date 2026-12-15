@@ -162,6 +162,15 @@ export default function LoginScreen() {
             <View style={styles.dividerLine} />
           </View>
 
+          <View style={styles.accountLinks}>
+            <Pressable onPress={() => router.push("/password-recovery")}>
+              <Text style={styles.accountLinkText}>Forgot password?</Text>
+            </Pressable>
+            <Pressable onPress={() => router.push("/register")}>
+              <Text style={styles.accountLinkText}>Create account</Text>
+            </Pressable>
+          </View>
+
           <Pressable
             style={styles.providerBtn}
             disabled={submitting}
@@ -200,6 +209,12 @@ const styles = StyleSheet.create({
   },
   shieldText: { fontSize: 12.5, color: COLORS.ink, fontWeight: "500" },
   content: { padding: 20, gap: 14 },
+  accountLinks: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  accountLinkText: { color: COLORS.brandRed, fontSize: 13.5, fontWeight: "700" },
   welcomeCard: {
     flexDirection: "row",
     alignItems: "center",
