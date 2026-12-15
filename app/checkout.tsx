@@ -111,14 +111,18 @@ export default function CheckoutScreen() {
             size={18}
             color={COLORS.brandRed}
           />
-          <Text style={styles.stepTextMuted}>Add your shipping address</Text>
+          <Text style={styles.stepTextMuted} numberOfLines={1} adjustsFontSizeToFit>
+            Add your shipping address
+          </Text>
         </Pressable>
         <View style={styles.stepDash} />
         <View style={styles.stepItem}>
           <View style={styles.step2Circle}>
             <Text style={styles.step2Num}>2</Text>
           </View>
-          <Text style={styles.stepTextBold}>Confirm order and pay</Text>
+          <Text style={styles.stepTextBold} numberOfLines={1} adjustsFontSizeToFit>
+            Confirm order and pay
+          </Text>
         </View>
       </View>
 
@@ -322,9 +326,9 @@ const styles = StyleSheet.create({
     paddingVertical: 9,
     gap: 6,
   },
-  stepItem: { flexDirection: "row", alignItems: "center", gap: 5 },
-  stepDash: { flex: 1, height: 1.5, backgroundColor: COLORS.brandRed },
-  stepTextMuted: { fontSize: 11, color: COLORS.inkMuted, fontWeight: "600" },
+  stepItem: { flexDirection: "row", alignItems: "center", gap: 5, flexShrink: 1 },
+  stepDash: { flex: 1, minWidth: 8, height: 1.5, backgroundColor: COLORS.brandRed },
+  stepTextMuted: { flexShrink: 1, minWidth: 0, fontSize: 11, color: COLORS.inkMuted, fontWeight: "600" },
   step2Circle: {
     width: 18,
     height: 18,
@@ -334,7 +338,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   step2Num: { color: "#FFFFFF", fontSize: 11, fontWeight: "800" },
-  stepTextBold: { fontSize: 11.5, color: COLORS.ink, fontWeight: "800" },
+  stepTextBold: { flexShrink: 1, minWidth: 0, fontSize: 11.5, color: COLORS.ink, fontWeight: "800" },
   content: { padding: 12, gap: 10, paddingBottom: 18 },
   card: { backgroundColor: COLORS.surface, borderRadius: 12, padding: 14, gap: 10 },
   sectionTitle: { fontSize: 15.5, fontWeight: "800", color: COLORS.ink },

@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  ActivityIndicator,
   FlatList,
   Pressable,
   RefreshControl,
@@ -16,7 +15,8 @@ import { ProductCard } from "@/components/ProductCard";
 import { StoreProduct, getProductTitle } from "@/config/storefront";
 import { fetchStoreProducts } from "@/lib/base44";
 import { COLORS } from "@/theme/tokens";
-import { useResponsiveLayout } from "@/hooks/useResponsiveLayout";
+import { getGridItemWidth, useResponsiveLayout } from "@/hooks/useResponsiveLayout";
+import { ProductGridSkeleton } from "@/components/ProductGridSkeleton";
 
 function formatCountdown(secondsLeft: number): string {
   const hrs = Math.floor(secondsLeft / 3600);
@@ -27,7 +27,8 @@ function formatCountdown(secondsLeft: number): string {
 
 export default function DealsScreen() {
   const router = useRouter();
-  const { productColumns } = useResponsiveLayout();
+  const { width, productColumns } = useResponsiveLayout();
+  const gridItemWidth = getGridItemWidth(width - 24, productColumns, 10);
 
   const [products, setProducts] = useState<StoreProduct[]>([]);
   const [search, setSearch] = useState("");
@@ -120,9 +121,7 @@ export default function DealsScreen() {
       </View>
 
       {loading ? (
-        <View style={styles.centered}>
-          <ActivityIndicator size="large" color={COLORS.brandRed} />
-        </View>
+        <ProductGridSkeleton columns={productColumns} rows={4} />
       ) : (
         <FlatList
           key={productColumns}
@@ -149,8 +148,10 @@ export default function DealsScreen() {
             <ProductCard
               product={item}
               containerStyle={{
-                flex: 1,
-                maxWidth: `${100 / productColumns - 1}%`,
+                width: gridItemWidth,
+                maxWidth: gridItemWidth,
+                flexGrow: 0,
+                flexShrink: 1,
               }}
               countdownLabel={activeTab === "flash" ? timerText : undefined}
               onPress={() => router.push(`/product/${item.id}`)}

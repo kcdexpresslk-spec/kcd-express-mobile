@@ -135,6 +135,7 @@ export function ProductCard({
 
 const styles = StyleSheet.create({
   card: {
+    minWidth: 0,
     backgroundColor: COLORS.surface,
     borderRadius: 10,
     overflow: "hidden",

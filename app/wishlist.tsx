@@ -5,13 +5,14 @@ import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { ProductCard } from "@/components/ProductCard";
 import { useWishlist } from "@/context/WishlistContext";
-import { useResponsiveLayout } from "@/hooks/useResponsiveLayout";
+import { getGridItemWidth, useResponsiveLayout } from "@/hooks/useResponsiveLayout";
 import { COLORS } from "@/theme/tokens";
 
 export default function WishlistScreen() {
   const router = useRouter();
   const { items, removeWishlistItem } = useWishlist();
-  const { productColumns } = useResponsiveLayout();
+  const { width, productColumns } = useResponsiveLayout();
+  const gridItemWidth = getGridItemWidth(width - 20, productColumns, 8);
 
   return (
     <SafeAreaView style={styles.safe}>
@@ -40,10 +41,10 @@ export default function WishlistScreen() {
           columnWrapperStyle={styles.gridRow}
           contentContainerStyle={styles.content}
           renderItem={({ item }) => (
-            <View style={{ flex: 1, maxWidth: `${100 / productColumns - 1}%` }}>
+            <View style={{ width: gridItemWidth, maxWidth: gridItemWidth, flexShrink: 1 }}>
               <ProductCard
                 product={item}
-                containerStyle={{ flex: 1 }}
+                containerStyle={{ width: "100%" }}
                 onPress={() => router.push(`/product/${item.id}`)}
               />
               <Pressable

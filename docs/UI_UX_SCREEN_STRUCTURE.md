@@ -22,6 +22,15 @@
 | Account | Section cards and bottom navigation | Two-column dashboard cards | Persistent account navigation |
 | Seller/Admin | Mobile-friendly list pages | Collapsible navigation | Persistent sidebar and dense data tables |
 
+### Mobile Interaction and Loading
+
+- Keep bottom navigation and fixed purchase actions above the device safe areas.
+- Use horizontally scrollable category chips on narrow catalog screens; reserve the side category rail for wider layouts.
+- Keep product grids at two columns on phones, with card widths derived from the available content width.
+- Show animated product-card placeholders while catalog or product data is loading, then replace them with real content.
+- Product galleries support swipe paging and a full-screen image viewer; cart additions show a brief confirmation.
+- Keep checkout steps, address details, payment choices and the final action usable on short screens without horizontal overflow.
+
 ## 2. Customer Marketplace
 
 ### Authentication
@@ -100,6 +109,8 @@ Desktop can retain the same information architecture through a header and accoun
 - Reviews
 - Questions and answers
 - Related products
+
+Product media should support swipe navigation and an immersive full-screen image view. The product page keeps variant selection, quantity and purchase actions reachable on small screens.
 
 ### Cart and Checkout
 

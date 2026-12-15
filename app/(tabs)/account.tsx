@@ -15,11 +15,12 @@ import { ENTITY_NAMES, StoreOrder, StoreProduct, formatLkr } from "@/config/stor
 import { useAuth } from "@/context/AuthContext";
 import { fetchStoreProducts, getEntityClient } from "@/lib/base44";
 import { COLORS } from "@/theme/tokens";
-import { useResponsiveLayout } from "@/hooks/useResponsiveLayout";
+import { getGridItemWidth, useResponsiveLayout } from "@/hooks/useResponsiveLayout";
 
 export default function AccountScreen() {
   const router = useRouter();
-  const { productColumns } = useResponsiveLayout();
+  const { width, productColumns } = useResponsiveLayout();
+  const gridItemWidth = getGridItemWidth(width - 24, productColumns, 10);
   const { user, loading, signOut, refreshUser } = useAuth();
   const [orders, setOrders] = useState<StoreOrder[]>([]);
   const [ordersLoading, setOrdersLoading] = useState(false);
@@ -261,8 +262,10 @@ export default function AccountScreen() {
           <ProductCard
             product={item}
             containerStyle={{
-              flex: 1,
-              maxWidth: `${100 / productColumns - 1}%`,
+              width: gridItemWidth,
+              maxWidth: gridItemWidth,
+              flexGrow: 0,
+              flexShrink: 1,
             }}
             onPress={() => router.push(`/product/${item.id}`)}
           />

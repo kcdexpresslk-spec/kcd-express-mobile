@@ -24,7 +24,7 @@ import {
 } from "@/config/storefront";
 import { fetchStoreProducts } from "@/lib/base44";
 import { COLORS } from "@/theme/tokens";
-import { useResponsiveLayout } from "@/hooks/useResponsiveLayout";
+import { getGridItemWidth, useResponsiveLayout } from "@/hooks/useResponsiveLayout";
 
 function getSoldCount(value: StoreProduct["sold_count"]): number {
   if (typeof value === "number") return Number.isFinite(value) ? value : 0;
@@ -41,7 +41,8 @@ export default function StorefrontScreen() {
   const { name } = useLocalSearchParams<{ name: string }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { productColumns } = useResponsiveLayout();
+  const { width, productColumns } = useResponsiveLayout();
+  const gridItemWidth = getGridItemWidth(width - 24, productColumns, 10);
 
   const storeName = decodeURIComponent(name || "KCD Official Store");
   const [products, setProducts] = useState<StoreProduct[]>([]);
@@ -341,8 +342,10 @@ export default function StorefrontScreen() {
             <ProductCard
               product={item}
               containerStyle={{
-                flex: 1,
-                maxWidth: `${100 / productColumns - 1}%`,
+                width: gridItemWidth,
+                maxWidth: gridItemWidth,
+                flexGrow: 0,
+                flexShrink: 1,
               }}
               onPress={() => router.push(`/product/${item.id}`)}
             />

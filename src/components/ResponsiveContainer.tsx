@@ -1,17 +1,28 @@
 import React from "react";
-import { StyleProp, StyleSheet, View, ViewStyle } from "react-native";
+import {
+  LayoutChangeEvent,
+  StyleProp,
+  StyleSheet,
+  View,
+  ViewStyle,
+} from "react-native";
 import { useResponsiveLayout } from "@/hooks/useResponsiveLayout";
 
 interface ResponsiveContainerProps {
   children: React.ReactNode;
   style?: StyleProp<ViewStyle>;
+  onLayout?: (width: number) => void;
 }
 
-export function ResponsiveContainer({ children, style }: ResponsiveContainerProps) {
+export function ResponsiveContainer({ children, style, onLayout }: ResponsiveContainerProps) {
   const { containerPadding, containerMaxWidth } = useResponsiveLayout();
+  const handleLayout = (event: LayoutChangeEvent) => {
+    onLayout?.(event.nativeEvent.layout.width);
+  };
 
   return (
     <View
+      onLayout={handleLayout}
       style={[
         styles.container,
         { paddingHorizontal: containerPadding, maxWidth: containerMaxWidth },

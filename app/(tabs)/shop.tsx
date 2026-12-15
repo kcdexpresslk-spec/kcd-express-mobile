@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  ActivityIndicator,
   FlatList,
   Image,
   Pressable,
@@ -24,7 +23,8 @@ import {
 import { useCart } from "@/context/CartContext";
 import { fetchStoreProducts } from "@/lib/base44";
 import { COLORS } from "@/theme/tokens";
-import { useResponsiveLayout } from "@/hooks/useResponsiveLayout";
+import { getGridItemWidth, useResponsiveLayout } from "@/hooks/useResponsiveLayout";
+import { ProductGridSkeleton } from "@/components/ProductGridSkeleton";
 
 const DEFAULT_SIDEBAR_CATS = [
   "For you",
@@ -41,7 +41,11 @@ const DEFAULT_SIDEBAR_CATS = [
 export default function ShopScreen() {
   const router = useRouter();
   const { addToCart } = useCart();
-  const { productColumns } = useResponsiveLayout();
+  const { width, productColumns, isMobile } = useResponsiveLayout();
+  const sidebarWidth = width < 600 ? 88 : 104;
+  const productPaneWidth = width - (isMobile ? 0 : sidebarWidth) - 20;
+  const gridItemWidth = getGridItemWidth(productPaneWidth, productColumns, 8);
+  const miniImageHeight = Math.min(132, Math.max(100, width * 0.32));
 
   const [products, setProducts] = useState<StoreProduct[]>([]);
   const [search, setSearch] = useState("");
@@ -150,19 +154,23 @@ export default function ShopScreen() {
         </View>
       </View>
 
-      <View style={styles.splitBody}>
-        <ScrollView style={styles.sidebar} showsVerticalScrollIndicator={false}>
+      {isMobile ? (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.mobileCategoryRow}
+        >
           {categories.map((cat) => {
             const active = cat === selectedCategory;
             return (
               <Pressable
                 key={cat}
-                style={[styles.sideItem, active && styles.sideItemActive]}
+                style={[styles.mobileCategoryChip, active && styles.mobileCategoryChipActive]}
                 onPress={() => setSelectedCategory(cat)}
               >
                 <Text
-                  style={[styles.sideText, active && styles.sideTextActive]}
-                  numberOfLines={2}
+                  style={[styles.mobileCategoryText, active && styles.mobileCategoryTextActive]}
+                  numberOfLines={1}
                 >
                   {cat}
                 </Text>
@@ -170,6 +178,33 @@ export default function ShopScreen() {
             );
           })}
         </ScrollView>
+      ) : null}
+
+      <View style={styles.splitBody}>
+        {!isMobile ? (
+          <ScrollView
+            style={[styles.sidebar, { width: sidebarWidth, maxWidth: sidebarWidth }]}
+            showsVerticalScrollIndicator={false}
+          >
+            {categories.map((cat) => {
+              const active = cat === selectedCategory;
+              return (
+                <Pressable
+                  key={cat}
+                  style={[styles.sideItem, active && styles.sideItemActive]}
+                  onPress={() => setSelectedCategory(cat)}
+                >
+                  <Text
+                    style={[styles.sideText, active && styles.sideTextActive]}
+                    numberOfLines={2}
+                  >
+                    {cat}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        ) : null}
 
         <View style={styles.rightPane}>
           <View style={styles.chipsRow}>
@@ -237,9 +272,7 @@ export default function ShopScreen() {
           </ScrollView>
 
           {loading ? (
-            <View style={styles.centered}>
-              <ActivityIndicator size="large" color={COLORS.brandRed} />
-            </View>
+            <ProductGridSkeleton columns={productColumns} rows={4} />
           ) : error ? (
             <View style={styles.errorBox}>
               <Text style={styles.errorText}>{error}</Text>
@@ -272,14 +305,29 @@ export default function ShopScreen() {
                   <Pressable
                     style={[
                       styles.miniCard,
-                      { maxWidth: `${100 / productColumns - 1}%` },
+                      {
+                        width: gridItemWidth,
+                        maxWidth: gridItemWidth,
+                        flexGrow: 0,
+                        flexShrink: 1,
+                      },
                     ]}
                     onPress={() => router.push(`/product/${item.id}`)}
                   >
                     {img ? (
-                      <Image source={{ uri: img }} style={styles.miniImg} resizeMode="cover" />
+                      <Image
+                        source={{ uri: img }}
+                        style={[styles.miniImg, { height: miniImageHeight }]}
+                        resizeMode="cover"
+                      />
                     ) : (
-                      <View style={[styles.miniImg, styles.miniPlaceholder]}>
+                      <View
+                        style={[
+                          styles.miniImg,
+                          { height: miniImageHeight },
+                          styles.miniPlaceholder,
+                        ]}
+                      >
                         <Ionicons name="cube-outline" size={22} color={COLORS.inkLight} />
                       </View>
                     )}
@@ -368,6 +416,21 @@ const styles = StyleSheet.create({
   timeText: { color: "#FFFFFF", fontSize: 11.5, fontWeight: "800" },
   colon: { fontWeight: "800", color: COLORS.ink },
   splitBody: { flex: 1, flexDirection: "row" },
+  mobileCategoryRow: { paddingHorizontal: 10, paddingVertical: 8, gap: 8 },
+  mobileCategoryChip: {
+    backgroundColor: COLORS.surfaceMuted,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+  },
+  mobileCategoryChipActive: {
+    backgroundColor: COLORS.brandRed,
+    borderColor: COLORS.brandRed,
+  },
+  mobileCategoryText: { color: COLORS.inkMuted, fontSize: 12, fontWeight: "600" },
+  mobileCategoryTextActive: { color: COLORS.surface, fontWeight: "800" },
   sidebar: {
     width: 104,
     maxWidth: 104,
@@ -413,8 +476,6 @@ const styles = StyleSheet.create({
   filterBar: { paddingHorizontal: 10, paddingBottom: 8, gap: 6 },
   paneRow: { gap: 8 },
   miniCard: {
-    flex: 1,
-    maxWidth: "48.5%",
     backgroundColor: COLORS.surfaceSoft,
     borderRadius: 10,
     padding: 8,
@@ -422,7 +483,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: COLORS.border,
   },
-  miniImg: { width: "100%", height: 96, borderRadius: 8 },
+  miniImg: { width: "100%", borderRadius: 8 },
   miniPlaceholder: {
     backgroundColor: COLORS.surfaceMuted,
     alignItems: "center",

@@ -1,13 +1,15 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  ActivityIndicator,
+  Animated,
   Image,
   Modal,
   Pressable,
   ScrollView,
+  type ScrollViewInstance,
   StyleSheet,
   Text,
   View,
+  Platform,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -26,20 +28,27 @@ import {
 import { useCart } from "@/context/CartContext";
 import { fetchStoreProductById, fetchStoreProducts } from "@/lib/base44";
 import { COLORS } from "@/theme/tokens";
-import { useResponsiveLayout } from "@/hooks/useResponsiveLayout";
+import { getGridItemWidth, useResponsiveLayout } from "@/hooks/useResponsiveLayout";
 import { useWishlist } from "@/context/WishlistContext";
+import { ProductGridSkeleton } from "@/components/ProductGridSkeleton";
 
 export default function ProductDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const { addToCart, itemCount, subtotal } = useCart();
   const { isWishlisted, toggleWishlist } = useWishlist();
-  const { width: screenWidth, isDesktop } = useResponsiveLayout();
+  const { width: screenWidth, height: screenHeight, isDesktop } = useResponsiveLayout();
 
   const [product, setProduct] = useState<StoreProduct | null>(null);
   const [related, setRelated] = useState<StoreProduct[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeImageIdx, setActiveImageIdx] = useState(0);
+  const [viewerVisible, setViewerVisible] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [cartToastVisible, setCartToastVisible] = useState(false);
+  const viewerScrollRef = useRef<ScrollViewInstance | null>(null);
+  const toastOpacity = useRef(new Animated.Value(0)).current;
+  const toastTranslateY = useRef(new Animated.Value(12)).current;
 
   const [pickerVisible, setPickerVisible] = useState(false);
   const [pickerIntent, setPickerIntent] = useState<"cart" | "buy">("cart");
@@ -49,6 +58,7 @@ export default function ProductDetailScreen() {
   const loadProduct = useCallback(async () => {
     if (!id) return;
     setLoading(true);
+    setLoadError(null);
     try {
       const [item, { products: list }] = await Promise.all([
         fetchStoreProductById(String(id)),
@@ -59,8 +69,11 @@ export default function ProductDetailScreen() {
         setSelectedVariant(item.variants[0].label);
       }
       setRelated(list.filter((p) => p.id !== item?.id).slice(0, 6));
-    } catch {
+    } catch (error: unknown) {
       setProduct(null);
+      setLoadError(
+        error instanceof Error ? error.message : "Unable to load this product."
+      );
     } finally {
       setLoading(false);
     }
@@ -69,6 +82,41 @@ export default function ProductDetailScreen() {
   useEffect(() => {
     void loadProduct();
   }, [loadProduct]);
+
+  useEffect(() => {
+    if (!cartToastVisible) return;
+    const useNativeDriver = Platform.OS !== "web";
+    Animated.parallel([
+      Animated.timing(toastOpacity, {
+        toValue: 1,
+        duration: 180,
+        useNativeDriver,
+      }),
+      Animated.spring(toastTranslateY, {
+        toValue: 0,
+        speed: 24,
+        bounciness: 4,
+        useNativeDriver,
+      }),
+    ]).start();
+    const timer = setTimeout(() => {
+      Animated.parallel([
+        Animated.timing(toastOpacity, {
+          toValue: 0,
+          duration: 180,
+          useNativeDriver,
+        }),
+        Animated.timing(toastTranslateY, {
+          toValue: 12,
+          duration: 180,
+          useNativeDriver,
+        }),
+      ]).start(({ finished }) => {
+        if (finished) setCartToastVisible(false);
+      });
+    }, 1800);
+    return () => clearTimeout(timer);
+  }, [cartToastVisible, toastOpacity, toastTranslateY]);
 
   const images = useMemo(() => (product ? getProductImages(product) : []), [product]);
   const variantOptions = useMemo(() => {
@@ -89,13 +137,36 @@ export default function ProductDetailScreen() {
     setPickerVisible(false);
     if (pickerIntent === "buy") {
       router.push("/checkout");
+    } else {
+      toastOpacity.setValue(0);
+      toastTranslateY.setValue(12);
+      setCartToastVisible(true);
     }
   };
 
   if (loading) {
     return (
-      <SafeAreaView style={styles.centered}>
-        <ActivityIndicator size="large" color={COLORS.brandRed} />
+      <SafeAreaView style={styles.safe}>
+        <View style={styles.topSearchHeader}>
+          <Pressable onPress={() => router.back()} hitSlop={8} accessibilityLabel="Go back">
+            <Ionicons name="chevron-back" size={23} color={COLORS.ink} />
+          </Pressable>
+          <View style={[styles.topSearchPill, styles.loadingSearch]} />
+        </View>
+        <ScrollView contentContainerStyle={styles.loadingContent}>
+          <ProductGridSkeleton columns={1} rows={1} />
+          <View style={styles.loadingInfo}>
+            <View style={styles.loadingLine} />
+            <View style={[styles.loadingLine, styles.loadingLineShort]} />
+            <View style={[styles.loadingLine, styles.loadingPrice]} />
+          </View>
+        </ScrollView>
+        <View style={styles.bottomDock}>
+          <View style={styles.loadingActions}>
+            <View style={styles.loadingButton} />
+            <View style={[styles.loadingButton, styles.loadingButtonPrimary]} />
+          </View>
+        </View>
       </SafeAreaView>
     );
   }
@@ -103,7 +174,13 @@ export default function ProductDetailScreen() {
   if (!product) {
     return (
       <SafeAreaView style={styles.centered}>
-        <Text style={styles.errorTitle}>Product not found</Text>
+        <Text style={styles.errorTitle}>{loadError ? "Product unavailable" : "Product not found"}</Text>
+        {loadError ? <Text style={styles.errorMessage}>{loadError}</Text> : null}
+        {loadError ? (
+          <Pressable style={styles.backFallback} onPress={() => void loadProduct()}>
+            <Text style={styles.backFallbackText}>Try again</Text>
+          </Pressable>
+        ) : null}
         <Pressable style={styles.backFallback} onPress={() => router.back()}>
           <Text style={styles.backFallbackText}>Go Back</Text>
         </Pressable>
@@ -121,6 +198,11 @@ export default function ProductDetailScreen() {
       : "KCD Official Store";
   const freeShipThreshold = FREE_SHIPPING_THRESHOLD;
   const freeShipProgress = Math.min(1, subtotal / freeShipThreshold);
+  const galleryHeight = Math.min(
+    360,
+    Math.max(220, Math.min(screenWidth * 0.85, screenHeight * 0.45))
+  );
+  const relatedItemWidth = getGridItemWidth(screenWidth - 24, 2, 10);
 
   return (
     <SafeAreaView style={styles.safe}>
@@ -156,16 +238,31 @@ export default function ProductDetailScreen() {
               }}
             >
               {images.map((uri, i) => (
-                <Image
+                <Pressable
                   key={`${uri}-${i}`}
-                  source={{ uri }}
-                  style={[styles.heroImage, { width: screenWidth }]}
-                  resizeMode="cover"
-                />
+                  style={{ width: screenWidth, height: galleryHeight }}
+                  onPress={() => {
+                    setActiveImageIdx(i);
+                    setViewerVisible(true);
+                  }}
+                  accessibilityLabel={`View product image ${i + 1} of ${images.length}`}
+                >
+                  <Image
+                    source={{ uri }}
+                    style={[styles.heroImage, { width: screenWidth, height: galleryHeight }]}
+                    resizeMode="contain"
+                  />
+                </Pressable>
               ))}
             </ScrollView>
           ) : (
-            <View style={[styles.heroImage, { width: screenWidth }, styles.heroPlaceholder]}>
+            <View
+              style={[
+                styles.heroImage,
+                { width: screenWidth, height: galleryHeight },
+                styles.heroPlaceholder,
+              ]}
+            >
               <Ionicons name="cube-outline" size={54} color={COLORS.inkLight} />
             </View>
           )}
@@ -367,7 +464,10 @@ export default function ProductDetailScreen() {
             <Text style={styles.sectionTitle}>More to love</Text>
             <View style={styles.relatedGrid}>
               {related.map((item) => (
-                <View key={item.id} style={styles.relatedCol}>
+                <View
+                  key={item.id}
+                  style={[styles.relatedCol, { width: relatedItemWidth }]}
+                >
                   <ProductCard
                     product={item}
                     onPress={() => router.replace(`/product/${item.id}` as any)}
@@ -420,6 +520,75 @@ export default function ProductDetailScreen() {
           </Pressable>
         </View>
       </View>
+
+      {cartToastVisible ? (
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            styles.cartToast,
+            {
+              opacity: toastOpacity,
+              transform: [{ translateY: toastTranslateY }],
+            },
+          ]}
+        >
+          <Ionicons name="checkmark-circle" size={19} color="#FFFFFF" />
+          <Text style={styles.cartToastText}>Added to cart</Text>
+        </Animated.View>
+      ) : null}
+
+      <Modal
+        visible={viewerVisible}
+        animationType="fade"
+        onRequestClose={() => setViewerVisible(false)}
+        onShow={() => {
+          requestAnimationFrame(() => {
+            viewerScrollRef.current?.scrollTo({
+              x: activeImageIdx * screenWidth,
+              animated: false,
+            });
+          });
+        }}
+      >
+        <SafeAreaView style={styles.viewerSafe}>
+          <View style={styles.viewerHeader}>
+            <Pressable
+              onPress={() => setViewerVisible(false)}
+              hitSlop={10}
+              accessibilityLabel="Close image viewer"
+            >
+              <Ionicons name="close" size={28} color="#FFFFFF" />
+            </Pressable>
+            <Text style={styles.viewerCount}>
+              {activeImageIdx + 1} / {images.length}
+            </Text>
+            <View style={styles.viewerHeaderSpacer} />
+          </View>
+          <ScrollView
+            ref={viewerScrollRef}
+            horizontal
+            pagingEnabled
+            showsHorizontalScrollIndicator={false}
+            onMomentumScrollEnd={(event) => {
+              setActiveImageIdx(
+                Math.min(
+                  images.length - 1,
+                  Math.max(0, Math.round(event.nativeEvent.contentOffset.x / screenWidth))
+                )
+              );
+            }}
+          >
+            {images.map((uri, i) => (
+              <View
+                key={`${uri}-viewer-${i}`}
+                style={[styles.viewerImagePage, { width: screenWidth }]}
+              >
+                <Image source={{ uri }} style={styles.viewerImage} resizeMode="contain" />
+              </View>
+            ))}
+          </ScrollView>
+        </SafeAreaView>
+      </Modal>
 
       <Modal
         visible={pickerVisible}
@@ -487,7 +656,8 @@ export default function ProductDetailScreen() {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: COLORS.surfaceMuted },
   centered: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12 },
-  errorTitle: { fontSize: 18, fontWeight: "700", color: COLORS.ink },
+  errorTitle: { fontSize: 18, fontWeight: "700", color: COLORS.ink, textAlign: "center" },
+  errorMessage: { maxWidth: 320, textAlign: "center", fontSize: 13, color: COLORS.inkMuted },
   backFallback: {
     backgroundColor: COLORS.brandRed,
     paddingHorizontal: 18,
@@ -535,6 +705,27 @@ const styles = StyleSheet.create({
   },
   coinMiniText: { fontSize: 11.5, fontWeight: "800", color: COLORS.ink },
   scrollContent: { paddingBottom: 18, gap: 8 },
+  loadingSearch: { height: 34, backgroundColor: COLORS.surfaceMuted, borderWidth: 0 },
+  loadingContent: { paddingBottom: 12 },
+  loadingInfo: { padding: 14, gap: 10 },
+  loadingLine: { height: 14, width: "90%", backgroundColor: "#E5E7EB", borderRadius: 8 },
+  loadingLineShort: { width: "55%" },
+  loadingPrice: { width: "38%", height: 22, marginTop: 6 },
+  loadingActions: { flexDirection: "row", gap: 10, padding: 12 },
+  loadingButton: { flex: 1, height: 42, borderRadius: 999, backgroundColor: "#E5E7EB" },
+  loadingButtonPrimary: { backgroundColor: "#FBCAD3" },
+  viewerSafe: { flex: 1, backgroundColor: "#111827" },
+  viewerHeader: {
+    height: 52,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 16,
+  },
+  viewerCount: { color: "#FFFFFF", fontSize: 14, fontWeight: "700" },
+  viewerHeaderSpacer: { width: 28 },
+  viewerImagePage: { flex: 1, alignItems: "center", justifyContent: "center" },
+  viewerImage: { width: "100%", height: "100%" },
   galleryWrap: { position: "relative", backgroundColor: COLORS.surface },
   heroImage: { height: 320 },
   heroPlaceholder: {
@@ -706,12 +897,29 @@ const styles = StyleSheet.create({
   description: { fontSize: 13.5, color: COLORS.inkMuted, lineHeight: 19 },
   moreSection: { paddingHorizontal: 12, gap: 10 },
   relatedGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
-  relatedCol: { width: "48.5%" },
+  relatedCol: {},
   bottomDock: {
     backgroundColor: COLORS.surface,
     borderTopWidth: 1,
     borderTopColor: COLORS.border,
   },
+  cartToast: {
+    position: "absolute",
+    left: 16,
+    right: 16,
+    bottom: 116,
+    alignSelf: "center",
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    paddingHorizontal: 16,
+    paddingVertical: 11,
+    borderRadius: 999,
+    backgroundColor: "#111827",
+    zIndex: 20,
+  },
+  cartToastText: { color: "#FFFFFF", fontSize: 13.5, fontWeight: "700" },
   freeShipBar: {
     backgroundColor: COLORS.commitmentBg,
     paddingHorizontal: 12,

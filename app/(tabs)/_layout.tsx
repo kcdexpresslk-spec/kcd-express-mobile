@@ -1,12 +1,16 @@
 import React from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { Platform, StyleSheet, Text, View } from "react-native";
 import { Tabs } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useCart } from "@/context/CartContext";
 import { COLORS } from "@/theme/tokens";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 export default function TabsLayout() {
   const { itemCount } = useCart();
+  const insets = useSafeAreaInsets();
+  const bottomInset =
+    Platform.OS === "android" ? Math.max(insets.bottom, 24) : insets.bottom;
 
   return (
     <Tabs
@@ -17,8 +21,8 @@ export default function TabsLayout() {
         tabBarStyle: {
           backgroundColor: COLORS.surface,
           borderTopColor: COLORS.border,
-          height: 62,
-          paddingBottom: 6,
+          height: 62 + bottomInset,
+          paddingBottom: 6 + bottomInset,
           paddingTop: 6,
         },
         tabBarLabelStyle: {
@@ -56,13 +60,13 @@ export default function TabsLayout() {
         name="deals"
         options={{
           title: "Deals",
-          tabBarLabel: () => null,
-          tabBarIcon: ({ focused }) => (
-            <View style={[styles.centerPill, focused && styles.centerPillActive]}>
-              <Text style={[styles.centerPillText, focused && { color: "#FFFFFF" }]}>
-                DEALS
-              </Text>
-            </View>
+          tabBarLabel: "Deals",
+          tabBarIcon: ({ focused, color }) => (
+            <Ionicons
+              name={focused ? "pricetag" : "pricetag-outline"}
+              size={22}
+              color={color as string}
+            />
           ),
         }}
       />
@@ -109,22 +113,4 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   shopPctText: { color: "#FFFFFF", fontSize: 8.5, fontWeight: "900" },
-  centerPill: {
-    backgroundColor: "#D1FAE5",
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: "#A7F3D0",
-  },
-  centerPillActive: {
-    backgroundColor: COLORS.brandRed,
-    borderColor: COLORS.brandRed,
-  },
-  centerPillText: {
-    fontSize: 11,
-    fontWeight: "900",
-    color: COLORS.ink,
-    letterSpacing: 0.4,
-  },
 });

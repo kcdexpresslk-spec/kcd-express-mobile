@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  ActivityIndicator,
   FlatList,
   Image,
   Pressable,
@@ -23,6 +22,8 @@ import {
 import { useCart } from "@/context/CartContext";
 import { fetchStoreProducts } from "@/lib/base44";
 import { COLORS } from "@/theme/tokens";
+import { useResponsiveLayout } from "@/hooks/useResponsiveLayout";
+import { ProductGridSkeleton } from "@/components/ProductGridSkeleton";
 
 const TOP_TABS = ["Choice Deals", "Health & Beauty", "Lifestyle", "Groceries"] as const;
 const SUB_PILLS = ["Top Deals", "Below Rs. 2,000", "New Arrivals"] as const;
@@ -30,18 +31,27 @@ const SUB_PILLS = ["Top Deals", "Below Rs. 2,000", "New Arrivals"] as const;
 export default function ChoiceZoneScreen() {
   const router = useRouter();
   const { items, subtotal, addToCart } = useCart();
+  const { width } = useResponsiveLayout();
+  const isCompact = width < 380;
+  const productImageHeight = Math.min(180, Math.max(112, width * 0.34));
 
   const [products, setProducts] = useState<StoreProduct[]>([]);
   const [search, setSearch] = useState("");
   const [selectedTab, setSelectedTab] = useState<(typeof TOP_TABS)[number]>("Choice Deals");
   const [selectedPill, setSelectedPill] = useState<(typeof SUB_PILLS)[number]>("Top Deals");
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const loadProducts = useCallback(async () => {
     setLoading(true);
+    setLoadError(null);
     try {
       const { products: loaded } = await fetchStoreProducts(60);
       setProducts(loaded);
+    } catch (error: unknown) {
+      setLoadError(
+        error instanceof Error ? error.message : "Unable to load Choice products."
+      );
     } finally {
       setLoading(false);
     }
@@ -71,10 +81,13 @@ export default function ChoiceZoneScreen() {
       }
       return typeof product.created_date === "string" && Number.isFinite(Date.parse(product.created_date));
     };
-    const result = products.filter((p) => {
+    const matchingProducts = products.filter((p) => {
       const title = getProductTitle(p).toLowerCase();
-      return (!q || title.includes(q)) && matchesTab(p) && matchesPill(p);
+      return (!q || title.includes(q)) && matchesTab(p);
     });
+    const deals = matchingProducts.filter(matchesPill);
+    const result =
+      selectedPill === "Top Deals" && deals.length === 0 ? matchingProducts : deals;
     if (selectedPill === "New Arrivals") {
       result.sort(
         (a, b) => Date.parse(String(b.created_date)) - Date.parse(String(a.created_date))
@@ -111,20 +124,30 @@ export default function ChoiceZoneScreen() {
           </Text>
         </View>
 
-        <View style={styles.voucherCard}>
-          <View style={styles.voucherLeft}>
+        <View style={[styles.voucherCard, isCompact && styles.voucherCardCompact]}>
+          <View style={[styles.voucherLeft, isCompact && styles.voucherLeftCompact]}>
             <Text style={styles.voucherOff}>4% OFF</Text>
             <Text style={styles.voucherMin}>Min. Spend Rs. 999</Text>
           </View>
-          <View style={{ flex: 1, gap: 3 }}>
-            <Text style={styles.voucherTitle}>CHOICE Deals Voucher</Text>
-            <Text style={styles.voucherDates}>Valid on Choice items</Text>
+          <View style={styles.voucherInfo}>
+            <Text style={styles.voucherTitle} numberOfLines={1} adjustsFontSizeToFit>
+              CHOICE Deals Voucher
+            </Text>
+            <Text style={styles.voucherDates} numberOfLines={1} adjustsFontSizeToFit>
+              Valid on Choice items
+            </Text>
           </View>
           <Pressable
-            style={[styles.collectBtn, styles.collectBtnDone]}
+            style={[
+              styles.collectBtn,
+              styles.collectBtnDone,
+              isCompact && styles.collectBtnCompact,
+            ]}
             disabled
           >
-            <Text style={styles.collectText}>Coming soon</Text>
+            <Text style={styles.collectText} numberOfLines={1} adjustsFontSizeToFit>
+              Coming soon
+            </Text>
           </Pressable>
         </View>
       </View>
@@ -169,9 +192,7 @@ export default function ChoiceZoneScreen() {
         </ScrollView>
 
         {loading ? (
-          <View style={styles.centered}>
-            <ActivityIndicator size="large" color="#EA580C" />
-          </View>
+          <ProductGridSkeleton columns={2} rows={4} />
         ) : (
           <FlatList
             data={filtered}
@@ -179,6 +200,18 @@ export default function ChoiceZoneScreen() {
             numColumns={2}
             columnWrapperStyle={styles.gridRow}
             contentContainerStyle={styles.gridContent}
+            ListEmptyComponent={
+              <View style={styles.emptyState}>
+                <Text style={styles.emptyText}>
+                  {loadError ?? "No products match these filters. Try another category or filter."}
+                </Text>
+                {loadError ? (
+                  <Pressable style={styles.retryButton} onPress={() => void loadProducts()}>
+                    <Text style={styles.retryText}>Try again</Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            }
             renderItem={({ item }) => {
               const img = getProductImage(item);
               return (
@@ -188,9 +221,19 @@ export default function ChoiceZoneScreen() {
                 >
                   <View style={styles.imgWrap}>
                     {img ? (
-                      <Image source={{ uri: img }} style={styles.cardImg} resizeMode="cover" />
+                      <Image
+                        source={{ uri: img }}
+                        style={[styles.cardImg, { height: productImageHeight }]}
+                        resizeMode="cover"
+                      />
                     ) : (
-                      <View style={[styles.cardImg, styles.placeholder]} />
+                      <View
+                        style={[
+                          styles.cardImg,
+                          { height: productImageHeight },
+                          styles.placeholder,
+                        ]}
+                      />
                     )}
                     <View style={styles.freeDeliveryRibbon}>
                       <Ionicons name="car" size={11} color="#FFFFFF" />
@@ -258,17 +301,18 @@ export default function ChoiceZoneScreen() {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: "#EA580C" },
   orangeHeader: { paddingHorizontal: 12, paddingTop: 8, paddingBottom: 14, gap: 10 },
-  topRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  topRow: { flexDirection: "row", alignItems: "center", gap: 8, minWidth: 0 },
   brandTitle: { fontSize: 17, fontWeight: "900", color: "#FFFFFF" },
   searchPill: {
     flex: 1,
+    minWidth: 0,
     flexDirection: "row",
     alignItems: "center",
     backgroundColor: "#FFFFFF",
     borderRadius: 8,
     paddingLeft: 10,
   },
-  searchInput: { flex: 1, fontSize: 13, color: COLORS.ink, paddingVertical: 6 },
+  searchInput: { flex: 1, minWidth: 0, fontSize: 13, color: COLORS.ink, paddingVertical: 6 },
   yellowSearchBtn: {
     backgroundColor: COLORS.brandYellow,
     paddingHorizontal: 10,
@@ -292,9 +336,12 @@ const styles = StyleSheet.create({
     padding: 12,
     gap: 10,
   },
+  voucherCardCompact: { padding: 8, gap: 6 },
   voucherLeft: { paddingRight: 10, borderRightWidth: 1, borderRightColor: COLORS.border },
+  voucherLeftCompact: { paddingRight: 7 },
   voucherOff: { fontSize: 16, fontWeight: "900", color: "#DB2777" },
   voucherMin: { fontSize: 10.5, color: COLORS.inkSubtle },
+  voucherInfo: { flex: 1, minWidth: 0, gap: 3 },
   voucherTitle: { fontSize: 13.5, fontWeight: "800", color: COLORS.ink },
   voucherDates: { fontSize: 11, color: COLORS.inkSubtle },
   collectBtn: {
@@ -304,6 +351,7 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   collectBtnDone: { backgroundColor: "#9CA3AF" },
+  collectBtnCompact: { paddingHorizontal: 8, paddingVertical: 6 },
   collectText: { color: "#FFFFFF", fontSize: 12.5, fontWeight: "800" },
   whiteBody: {
     flex: 1,
@@ -334,7 +382,16 @@ const styles = StyleSheet.create({
   subPillText: { fontSize: 11.5, color: COLORS.inkMuted, fontWeight: "600" },
   subPillTextActive: { color: "#C2410C", fontWeight: "800" },
   centered: { flex: 1, alignItems: "center", justifyContent: "center" },
-  gridContent: { paddingHorizontal: 12, paddingBottom: 16, gap: 10 },
+  emptyState: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12, padding: 24 },
+  emptyText: { color: COLORS.inkSubtle, fontSize: 14, textAlign: "center" },
+  retryButton: {
+    backgroundColor: "#EA580C",
+    borderRadius: 999,
+    paddingHorizontal: 18,
+    paddingVertical: 9,
+  },
+  retryText: { color: "#FFFFFF", fontSize: 13, fontWeight: "800" },
+  gridContent: { flexGrow: 1, paddingHorizontal: 12, paddingBottom: 16, gap: 10 },
   gridRow: { gap: 10 },
   card: {
     flex: 1,

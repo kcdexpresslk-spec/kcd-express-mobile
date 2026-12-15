@@ -16,11 +16,12 @@ import { FREE_SHIPPING_THRESHOLD, StoreProduct, formatLkr } from "@/config/store
 import { useCart } from "@/context/CartContext";
 import { fetchStoreProducts } from "@/lib/base44";
 import { COLORS } from "@/theme/tokens";
-import { useResponsiveLayout } from "@/hooks/useResponsiveLayout";
+import { getGridItemWidth, useResponsiveLayout } from "@/hooks/useResponsiveLayout";
 
 export default function CartScreen() {
   const router = useRouter();
-  const { productColumns } = useResponsiveLayout();
+  const { width, productColumns } = useResponsiveLayout();
+  const gridItemWidth = getGridItemWidth(width - 20, productColumns, 10);
   const {
     items,
     selectedItems,
@@ -238,8 +239,10 @@ export default function CartScreen() {
           <ProductCard
             product={item}
             containerStyle={{
-              flex: 1,
-              maxWidth: `${100 / productColumns - 1}%`,
+              width: gridItemWidth,
+              maxWidth: gridItemWidth,
+              flexGrow: 0,
+              flexShrink: 1,
             }}
             onPress={() => router.push(`/product/${item.id}`)}
           />

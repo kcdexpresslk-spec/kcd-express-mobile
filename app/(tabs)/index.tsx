@@ -27,7 +27,10 @@ import {
 } from "@/config/storefront";
 import { fetchStoreProducts } from "@/lib/base44";
 import { COLORS } from "@/theme/tokens";
-import { useResponsiveLayout } from "@/hooks/useResponsiveLayout";
+import {
+  getGridItemWidth,
+  useResponsiveLayout,
+} from "@/hooks/useResponsiveLayout";
 import { ResponsiveContainer } from "@/components/ResponsiveContainer";
 
 const QUICK_CATS = [
@@ -46,13 +49,15 @@ const COUPONS = [
 
 export default function HomeScreen() {
   const router = useRouter();
-  const { productColumns, isDesktop, containerPadding } = useResponsiveLayout();
+  const { width, productColumns, isDesktop, isMobile, containerPadding, containerMaxWidth } =
+    useResponsiveLayout();
 
   const [products, setProducts] = useState<StoreProduct[]>(PREVIEW_PRODUCTS);
   const [search, setSearch] = useState("");
   const [selectedCat, setSelectedCat] = useState("For you");
   const [refreshing, setRefreshing] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
+  const [feedContainerWidth, setFeedContainerWidth] = useState(0);
 
   const loadProducts = useCallback(async (forceRefresh = false) => {
     try {
@@ -81,6 +86,12 @@ export default function HomeScreen() {
       return catOk && qOk;
     });
   }, [products, search, selectedCat]);
+  const fallbackFeedWidth = Math.min(
+    isDesktop ? width - containerPadding * 2 : width,
+    containerMaxWidth
+  );
+  const feedWidth = (feedContainerWidth || fallbackFeedWidth) - containerPadding * 2;
+  const feedItemWidth = getGridItemWidth(feedWidth, productColumns, 8);
 
   const handleScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const y = e.nativeEvent.contentOffset.y;
@@ -228,7 +239,7 @@ export default function HomeScreen() {
             <Text style={styles.dualTitle}>Bundle deals</Text>
             <Text style={styles.dualSubRed}>3+ from Rs.900 ›</Text>
             {bundleItem && getProductImage(bundleItem) ? (
-              <View style={styles.dualImgBox}>
+              <View style={[styles.dualImgBox, isMobile && styles.mobileDualImgBox]}>
                 <Image
                   source={{ uri: getProductImage(bundleItem) }}
                   style={styles.dualImg}
@@ -262,7 +273,7 @@ export default function HomeScreen() {
             <Text style={styles.dualTitle}>SuperDeals</Text>
             <Text style={styles.dualSubMuted}>Up to 80% off</Text>
             {superDealItem && getProductImage(superDealItem) ? (
-              <View style={styles.dualImgBox}>
+              <View style={[styles.dualImgBox, isMobile && styles.mobileDualImgBox]}>
                 <Image
                   source={{ uri: getProductImage(superDealItem) }}
                   style={styles.dualImg}
@@ -318,15 +329,20 @@ export default function HomeScreen() {
             <Text style={styles.emptyText}>No products in "{selectedCat}".</Text>
           </View>
         ) : (
-          <ResponsiveContainer style={styles.feedGrid}>
+          <ResponsiveContainer
+            style={styles.feedGrid}
+            onLayout={setFeedContainerWidth}
+          >
             {feedProducts.map((item, idx) => (
               <ProductCard
                 key={item.id}
                 product={item}
-                aspectRatio={isDesktop ? 1.08 : idx % 2 === 0 ? 0.88 : 1.04}
+                aspectRatio={isDesktop ? 1.08 : 1.1}
                 containerStyle={{
-                  width: `${100 / productColumns - 0.5}%`,
-                  maxWidth: `${100 / productColumns - 0.5}%`,
+                  width: feedItemWidth,
+                  maxWidth: feedItemWidth,
+                  flexGrow: 0,
+                  flexShrink: 1,
                 }}
                 onPress={() => router.push(`/product/${item.id}`)}
               />
@@ -497,6 +513,7 @@ const styles = StyleSheet.create({
     overflow: "hidden",
     marginTop: 4,
   },
+  mobileDualImgBox: { height: 100 },
   dualImg: { width: "100%", height: "100%" },
   dualPlaceholder: { backgroundColor: COLORS.surfaceMuted },
   dualPriceRow: {
