@@ -1,0 +1,40 @@
+{
+  "expo": {
+    "name": "KCD Express",
+    "slug": "kcd-express-mobile",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "kcdexpress",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.kcdexpress.mobile"
+    },
+    "android": {
+      "package": "com.kcdexpress.mobile",
+      "adaptiveIcon": {
+        "backgroundColor": "#0F172A"
+      }
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "expo-web-browser",
+      "expo-status-bar"
+    ],
+    "experiments": {
+      "typedRoutes": false
+    },
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "65c287fc-7437-415a-bd16-9240b274b270"
+      }
+    },
+    "owner": "kcdhtfg"
+  }
+}

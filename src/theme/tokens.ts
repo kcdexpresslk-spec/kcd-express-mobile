@@ -1,0 +1,30 @@
+export const COLORS = {
+  brandRed: "#FD2E4E",
+  brandRedDark: "#E11D48",
+  brandPinkBg: "#FFF1F2",
+  brandPurple: "#3B1377",
+  brandPurpleLight: "#5B21B6",
+  brandYellow: "#FACC15",
+  choiceYellow: "#FEF08A",
+  bundleBg: "#FEF9C3",
+  bundleBorder: "#FDE047",
+  commitmentBg: "#ECFDF5",
+  commitmentGreen: "#059669",
+  ink: "#111827",
+  inkMuted: "#4B5563",
+  inkSubtle: "#6B7280",
+  inkLight: "#9CA3AF",
+  surface: "#FFFFFF",
+  surfaceMuted: "#F3F4F6",
+  surfaceSoft: "#F8FAFC",
+  border: "#E5E7EB",
+  borderDark: "#1F2937",
+} as const;
+
+export const RADII = {
+  sm: 6,
+  md: 10,
+  lg: 14,
+  xl: 18,
+  pill: 999,
+} as const;
