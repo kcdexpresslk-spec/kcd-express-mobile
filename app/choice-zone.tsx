@@ -224,7 +224,7 @@ export default function ChoiceZoneScreen() {
                       <Image
                         source={{ uri: img }}
                         style={[styles.cardImg, { height: productImageHeight }]}
-                        resizeMode="cover"
+                        resizeMode="contain"
                       />
                     ) : (
                       <View

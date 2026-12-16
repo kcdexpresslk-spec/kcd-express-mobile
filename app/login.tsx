@@ -20,7 +20,12 @@ import { COLORS } from "@/theme/tokens";
 
 export default function LoginScreen() {
   const router = useRouter();
-  const { signInWithGoogle, signInWithToken, error: authError } = useAuth();
+  const {
+    signInWithGoogle,
+    signInWithFacebook,
+    signInWithToken,
+    error: authError,
+  } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -69,6 +74,22 @@ export default function LoginScreen() {
       }
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Google sign-in failed.";
+      setLocalError(message);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleFacebookPress = async () => {
+    setLocalError(null);
+    setSubmitting(true);
+    try {
+      const ok = await signInWithFacebook();
+      if (ok) {
+        router.back();
+      }
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Facebook sign-in failed.";
       setLocalError(message);
     } finally {
       setSubmitting(false);
@@ -180,6 +201,16 @@ export default function LoginScreen() {
               <Text style={styles.googleG}>G</Text>
             </View>
             <Text style={styles.providerText}>Continue with Google</Text>
+          </Pressable>
+
+          <Pressable
+            style={styles.providerBtn}
+            disabled={submitting}
+            onPress={() => void handleFacebookPress()}
+            accessibilityRole="button"
+          >
+            <Ionicons name="logo-facebook" size={20} color="#1877F2" />
+            <Text style={styles.providerText}>Continue with Facebook</Text>
           </Pressable>
 
           <Text style={styles.locationText}>Location: Sri Lanka (LKR)</Text>

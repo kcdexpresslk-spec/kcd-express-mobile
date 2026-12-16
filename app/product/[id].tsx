@@ -24,6 +24,7 @@ import {
   getProductOriginalPrice,
   getProductPrice,
   getProductTitle,
+  hasFreeShipping,
 } from "@/config/storefront";
 import { useCart } from "@/context/CartContext";
 import { fetchStoreProductById, fetchStoreProducts } from "@/lib/base44";
@@ -319,7 +320,7 @@ export default function ProductDetailScreen() {
               <Text style={styles.choiceText}>Choice</Text>
             </View>
             <Text style={styles.choiceStripText}>
-              {product.free_shipping
+              {hasFreeShipping(product)
                 ? "Free shipping"
                 : `Free shipping over ${formatLkr(freeShipThreshold)}`}
             </Text>
@@ -360,7 +361,7 @@ export default function ProductDetailScreen() {
             <Ionicons name="car-outline" size={18} color={COLORS.commitmentGreen} />
             <View style={{ flex: 1 }}>
               <Text style={styles.commitBold}>
-                {product.free_shipping
+                {hasFreeShipping(product)
                   ? "Free shipping"
                   : `Free shipping over ${formatLkr(freeShipThreshold)}`}
               </Text>

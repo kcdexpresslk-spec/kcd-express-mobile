@@ -1,15 +1,15 @@
-import React from "react";
+import React, { useState } from "react";
 import { Image, Pressable, StyleProp, StyleSheet, Text, View, ViewStyle } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import {
   StoreProduct,
-  FREE_SHIPPING_THRESHOLD,
   formatLkr,
   getProductDiscountPercent,
   getProductImage,
   getProductOriginalPrice,
   getProductPrice,
   getProductTitle,
+  hasFreeShipping,
 } from "@/config/storefront";
 import { COLORS } from "@/theme/tokens";
 
@@ -18,6 +18,7 @@ interface ProductCardProps {
   onPress: () => void;
   countdownLabel?: string;
   aspectRatio?: number;
+  masonry?: boolean;
   containerStyle?: StyleProp<ViewStyle>;
 }
 
@@ -26,25 +27,54 @@ export function ProductCard({
   onPress,
   countdownLabel,
   aspectRatio = 1,
+  masonry = false,
   containerStyle,
 }: ProductCardProps) {
+  const [naturalAspectRatio, setNaturalAspectRatio] = useState<number | null>(null);
   const imageUrl = getProductImage(product);
   const price = getProductPrice(product);
   const originalPrice = getProductOriginalPrice(product);
   const discountPct = getProductDiscountPercent(product);
-  const rating = typeof product.rating === "number" ? product.rating.toFixed(1) : "4.7";
-  const soldLabel =
-    product.sold_count !== undefined && product.sold_count !== null
-      ? `${product.sold_count} sold`
-      : "142 sold";
-  const reviewCount = typeof product.review_count === "number" ? product.review_count : 36;
+  const rating =
+    typeof product.rating === "number" && product.rating > 0 && product.rating <= 5
+      ? product.rating.toFixed(1)
+      : null;
+  const soldCount =
+    typeof product.sold_count === "string"
+      ? product.sold_count.trim()
+      : typeof product.sold_count === "number" &&
+          Number.isFinite(product.sold_count) &&
+          product.sold_count >= 0
+        ? String(product.sold_count)
+        : "";
+  const soldLabel = soldCount ? `${soldCount} sold` : null;
+  const reviewCount =
+    typeof product.review_count === "number" && product.review_count > 0
+      ? product.review_count
+      : null;
   const isSale = Boolean(originalPrice || discountPct || product.is_super_deal);
+  const imageWrapAspectRatio = masonry
+    ? naturalAspectRatio ?? aspectRatio
+    : aspectRatio;
 
   return (
     <Pressable style={[styles.card, containerStyle]} onPress={onPress}>
-      <View style={[styles.imageWrap, { aspectRatio }]}>
+      <View style={[styles.imageWrap, { aspectRatio: imageWrapAspectRatio }]}>
         {imageUrl ? (
-          <Image source={{ uri: imageUrl }} style={styles.image} resizeMode="cover" />
+          <Image
+            source={{ uri: imageUrl }}
+            style={styles.image}
+            resizeMode="contain"
+            onLoad={(event) => {
+              if (!masonry) return;
+              const source = event.nativeEvent.source;
+              if (!source) return;
+              const { width, height } = source;
+              if (width <= 0 || height <= 0) return;
+              const ratio = Math.min(1.3, Math.max(0.72, width / height));
+              setNaturalAspectRatio((current) => (current === ratio ? current : ratio));
+            }}
+          />
         ) : (
           <View style={[styles.image, styles.placeholder]}>
             <Ionicons name="cube-outline" size={28} color={COLORS.inkLight} />
@@ -72,7 +102,7 @@ export function ProductCard({
               <Text style={styles.saleBadgeText}>Sale</Text>
             </View>
           ) : null}
-          {product.is_choice !== false ? (
+          {product.is_choice === true ? (
             <View style={styles.choiceBadge}>
               <Text style={styles.choiceText}>Choice</Text>
             </View>
@@ -82,29 +112,47 @@ export function ProductCard({
               <Text style={styles.dealText}>SuperDeals</Text>
             </View>
           ) : null}
-          <Text style={styles.title} numberOfLines={1}>
+          <Text style={styles.title} numberOfLines={masonry ? 3 : 1}>
             {getProductTitle(product)}
           </Text>
         </View>
 
-        <View style={styles.metaRow}>
-          <Text style={styles.soldText}>{soldLabel}</Text>
-          <Text style={styles.sep}>|</Text>
-          <View style={styles.starRow}>
-            {[1, 2, 3, 4, 5].map((s) => (
-              <Ionicons key={s} name="star" size={9.5} color={COLORS.inkMuted} />
-            ))}
-            <Text style={styles.ratingText}>
-              {rating} ({reviewCount})
-            </Text>
+        {soldLabel || rating || reviewCount ? (
+          <View style={styles.metaRow}>
+            {soldLabel ? <Text style={styles.soldText}>{soldLabel}</Text> : null}
+            {soldLabel && (rating || reviewCount) ? (
+              <Text style={styles.sep}>|</Text>
+            ) : null}
+            {rating || reviewCount ? (
+              <View style={styles.starRow}>
+                {rating ? (
+                  <>
+                    {[1, 2, 3, 4, 5].map((star) => (
+                      <Ionicons
+                        key={star}
+                        name={star <= Math.round(Number(rating)) ? "star" : "star-outline"}
+                        size={9.5}
+                        color={star <= Math.round(Number(rating)) ? "#F59E0B" : COLORS.inkLight}
+                      />
+                    ))}
+                    <Text style={styles.ratingText}>{rating}</Text>
+                  </>
+                ) : null}
+                {reviewCount ? (
+                  <Text style={styles.ratingText}>
+                    {rating ? `(${reviewCount})` : `${reviewCount} reviews`}
+                  </Text>
+                ) : null}
+              </View>
+            ) : null}
           </View>
-        </View>
+        ) : null}
 
-        {product.free_shipping ? (
+        {hasFreeShipping(product) ? (
           <View style={styles.freeShipRow}>
-            <Ionicons name="car" size={12} color={COLORS.commitmentGreen} />
+            <Ionicons name="car-outline" size={14} color={COLORS.commitmentGreen} />
             <Text style={styles.freeShipText} numberOfLines={1}>
-              Free shipping over {formatLkr(FREE_SHIPPING_THRESHOLD)}
+              Free shipping
             </Text>
           </View>
         ) : null}

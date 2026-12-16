@@ -1,6 +1,10 @@
 import { Platform } from "react-native";
 import * as SecureStore from "expo-secure-store";
 
+export function getUserScopedStorageKey(key: string, userId?: string): string {
+  return `${key}::${userId ? `user:${encodeURIComponent(userId)}` : "guest"}`;
+}
+
 export async function getPlatformStorageItem(key: string): Promise<string | null> {
   if (Platform.OS === "web" && typeof window !== "undefined" && window.localStorage) {
     return window.localStorage.getItem(key);

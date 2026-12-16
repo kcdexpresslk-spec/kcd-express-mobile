@@ -40,6 +40,7 @@ export default function RootLayout() {
               <Stack.Screen name="orders" options={{ presentation: "card" }} />
               <Stack.Screen name="wishlist" options={{ presentation: "card" }} />
               <Stack.Screen name="addresses" options={{ presentation: "card" }} />
+              <Stack.Screen name="legal/[document]" options={{ presentation: "card" }} />
             </Stack>
             <SplashOverlay />
             </View>

@@ -31,6 +31,7 @@ export default function CartScreen() {
     subtotal,
     savedAmount,
     shippingAddress,
+    remainingForFreeShipping,
     updateQuantity,
     toggleSelect,
     toggleSelectAll,
@@ -49,8 +50,11 @@ export default function CartScreen() {
     void loadMore();
   }, [loadMore]);
 
-  const remainingForFreeShip = Math.max(0, FREE_SHIPPING_THRESHOLD - subtotal);
-  const progress = Math.min(1, subtotal / FREE_SHIPPING_THRESHOLD);
+  const remainingForFreeShip = remainingForFreeShipping;
+  const progress = Math.min(
+    1,
+    (FREE_SHIPPING_THRESHOLD - remainingForFreeShip) / FREE_SHIPPING_THRESHOLD
+  );
   const locationLabel = shippingAddress?.district || "Sri Lanka";
 
   return (
@@ -141,11 +145,11 @@ export default function CartScreen() {
                     onPress={() => router.push("/choice-zone")}
                   >
                     <Text style={styles.saveFeeText}>
-                      To save shipping fee shop{" "}
+                      Add eligible products worth{" "}
                       <Text style={{ color: COLORS.brandRed, fontWeight: "800" }}>
                         {formatLkr(remainingForFreeShip)}
                       </Text>{" "}
-                      more ›
+                      more to unlock free shipping ›
                     </Text>
                   </Pressable>
                 ) : null}
@@ -256,14 +260,14 @@ export default function CartScreen() {
             <Text style={styles.freeShipLabel}>
               {remainingForFreeShip > 0 ? (
                 <>
-                  For free shipping add{" "}
+                  Add eligible products worth{" "}
                   <Text style={{ color: COLORS.brandRed, fontWeight: "800" }}>
                     {formatLkr(remainingForFreeShip)}
                   </Text>{" "}
-                  more Choice items
+                  more to unlock free shipping
                 </>
               ) : (
-                "Unlocked Free shipping on Choice items!"
+                "Free shipping unlocked!"
               )}
             </Text>
             <Ionicons name="chevron-forward" size={14} color={COLORS.inkSubtle} />

@@ -4,8 +4,11 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useCart, ShippingAddressData } from "@/context/CartContext";
+import { useAuth } from "@/context/AuthContext";
 import {
   getPlatformStorageItem,
+  getUserScopedStorageKey,
+  removePlatformStorageItem,
   setPlatformStorageItem,
 } from "@/lib/platformStorage";
 import { COLORS } from "@/theme/tokens";
@@ -14,27 +17,59 @@ const ADDRESS_BOOK_KEY = "kcd_express_address_book";
 
 export default function AddressBookScreen() {
   const router = useRouter();
+  const { user, loading: authLoading } = useAuth();
   const { shippingAddress, setShippingAddress } = useCart();
   const [addresses, setAddresses] = useState<ShippingAddressData[]>([]);
+  const [addressesLoaded, setAddressesLoaded] = useState(false);
+  const addressBookKey = getUserScopedStorageKey(ADDRESS_BOOK_KEY, user?.id);
+  const loadedStorageKey = React.useRef<string | null>(null);
 
   useEffect(() => {
+    if (authLoading) return;
     let active = true;
-    void getPlatformStorageItem(ADDRESS_BOOK_KEY).then((saved) => {
-      if (!active) return;
+    setAddresses([]);
+    setAddressesLoaded(false);
+    const loadAddresses = async () => {
       try {
-        const parsed: unknown = saved ? JSON.parse(saved) : [];
-        setAddresses(Array.isArray(parsed) ? parsed as ShippingAddressData[] : []);
+        let saved = await getPlatformStorageItem(addressBookKey);
+        if (!active) return;
+        if (!saved) {
+          saved = await getPlatformStorageItem(ADDRESS_BOOK_KEY);
+          if (!active) return;
+          if (saved) {
+            await setPlatformStorageItem(addressBookKey, saved);
+            await removePlatformStorageItem(ADDRESS_BOOK_KEY);
+          }
+        }
+        if (!active) return;
+        let loaded: ShippingAddressData[] = [];
+        if (saved) {
+          const parsed: unknown = JSON.parse(saved);
+          if (Array.isArray(parsed)) {
+            loaded = parsed.filter(isShippingAddressData);
+          } else {
+            console.warn("[Address book] Saved address data was not an array.");
+          }
+        }
+        setAddresses(loaded);
+        loadedStorageKey.current = addressBookKey;
+        setAddressesLoaded(true);
       } catch (error) {
         console.error("[Address book] Could not load addresses.", error);
       }
-    });
+    };
+    void loadAddresses();
     return () => {
       active = false;
     };
-  }, []);
+  }, [addressBookKey, authLoading]);
 
   useEffect(() => {
-    if (!shippingAddress) return;
+    if (
+      !addressesLoaded ||
+      !shippingAddress ||
+      loadedStorageKey.current !== addressBookKey
+    ) return;
     setAddresses((current) => {
       const next = [
         shippingAddress,
@@ -46,12 +81,15 @@ export default function AddressBookScreen() {
           )
         ),
       ];
-      void setPlatformStorageItem(ADDRESS_BOOK_KEY, JSON.stringify(next)).catch((error) => {
+      void setPlatformStorageItem(addressBookKey, JSON.stringify(next)).catch((error) => {
         console.error("[Address book] Could not save addresses.", error);
       });
       return next;
     });
-  }, [shippingAddress]);
+  }, [addressesLoaded, addressBookKey, shippingAddress]);
+
+  const currentAddresses =
+    loadedStorageKey.current === addressBookKey ? addresses : [];
 
   const selectAddress = (address: ShippingAddressData) => {
     setShippingAddress({ ...address, isDefault: true });
@@ -70,7 +108,7 @@ export default function AddressBookScreen() {
       </View>
 
       <ScrollView contentContainerStyle={styles.content}>
-        {addresses.length === 0 ? (
+        {currentAddresses.length === 0 ? (
           <View style={styles.empty}>
             <Ionicons name="location-outline" size={44} color={COLORS.inkLight} />
             <Text style={styles.emptyTitle}>No saved addresses</Text>
@@ -82,7 +120,7 @@ export default function AddressBookScreen() {
             </Pressable>
           </View>
         ) : (
-          addresses.map((address, index) => (
+          currentAddresses.map((address, index) => (
             <Pressable
               key={`${address.name}-${address.street}-${index}`}
               style={[
@@ -111,6 +149,23 @@ export default function AddressBookScreen() {
         )}
       </ScrollView>
     </SafeAreaView>
+  );
+}
+
+function isShippingAddressData(value: unknown): value is ShippingAddressData {
+  if (typeof value !== "object" || value === null) return false;
+  const address = value as Record<string, unknown>;
+  return (
+    typeof address.country === "string" &&
+    typeof address.name === "string" &&
+    typeof address.phone === "string" &&
+    typeof address.street === "string" &&
+    typeof address.province === "string" &&
+    typeof address.district === "string" &&
+    typeof address.area === "string" &&
+    typeof address.zip === "string" &&
+    typeof address.isDefault === "boolean" &&
+    (address.apt === undefined || typeof address.apt === "string")
   );
 }
 

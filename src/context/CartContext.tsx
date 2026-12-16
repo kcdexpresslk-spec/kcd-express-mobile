@@ -9,16 +9,21 @@ import React, {
   useState,
 } from "react";
 import {
+  FREE_SHIPPING_THRESHOLD,
+  PREVIEW_PRODUCTS,
+  STANDARD_SHIPPING_FEE,
   ENTITY_NAMES,
   StoreProduct,
   getProductImage,
   getProductOriginalPrice,
   getProductPrice,
   getProductTitle,
+  hasFreeShipping,
 } from "@/config/storefront";
 import { getEntityClient } from "@/lib/base44";
 import {
   getPlatformStorageItem,
+  getUserScopedStorageKey,
   removePlatformStorageItem,
   setPlatformStorageItem,
 } from "@/lib/platformStorage";
@@ -36,6 +41,7 @@ export interface CartItemEntry {
   image?: string;
   variant?: string;
   storeName?: string;
+  freeShipping?: boolean;
   quantity: number;
   selected: boolean;
   stock?: number;
@@ -72,6 +78,8 @@ interface CartContextValue {
   selectedCount: number;
   subtotal: number;
   savedAmount: number;
+  shippingFee: number;
+  remainingForFreeShipping: number;
   shippingAddress: ShippingAddressData | null;
   setShippingAddress: (addr: ShippingAddressData) => void;
   addToCart: (product: StoreProduct, qty?: number, variant?: string) => void;
@@ -103,7 +111,8 @@ function isCartItemEntry(value: unknown): value is CartItemEntry {
     typeof value.quantity === "number" &&
     Number.isFinite(value.quantity) &&
     value.quantity > 0 &&
-    typeof value.selected === "boolean"
+    typeof value.selected === "boolean" &&
+    (value.freeShipping === undefined || typeof value.freeShipping === "boolean")
   );
 }
 
@@ -123,13 +132,16 @@ function isShippingAddressData(value: unknown): value is ShippingAddressData {
 }
 
 export function CartProvider({ children }: { children: React.ReactNode }) {
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const [items, setItems] = useState<CartItemEntry[]>([]);
   const [shippingAddress, setShippingAddress] = useState<ShippingAddressData | null>(null);
   const [storageReady, setStorageReady] = useState(false);
   const storageQueue = useRef<Promise<void>>(Promise.resolve());
   const cartChangedBeforeHydration = useRef(false);
   const addressChangedBeforeHydration = useRef(false);
+  const hydratedStorageKey = useRef<string | null>(null);
+  const cartStorageKey = getUserScopedStorageKey(CART_STORAGE_KEY, user?.id);
+  const addressStorageKey = getUserScopedStorageKey(SHIPPING_ADDRESS_STORAGE_KEY, user?.id);
 
   const updateShippingAddress = useCallback((address: ShippingAddressData) => {
     addressChangedBeforeHydration.current = true;
@@ -137,15 +149,38 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
+    if (authLoading) return;
     let active = true;
 
     const hydrate = async () => {
       let storageReadSucceeded = false;
+      setStorageReady(false);
+      cartChangedBeforeHydration.current = false;
+      addressChangedBeforeHydration.current = false;
+      setItems([]);
+      setShippingAddress(null);
       try {
-        const [savedItems, savedAddress] = await Promise.all([
-          AsyncStorage.getItem(CART_STORAGE_KEY),
-          getPlatformStorageItem(SHIPPING_ADDRESS_STORAGE_KEY),
+        let [savedItems, savedAddress] = await Promise.all([
+          AsyncStorage.getItem(cartStorageKey),
+          getPlatformStorageItem(addressStorageKey),
         ]);
+        if (!active) return;
+        if (!savedItems) {
+          savedItems = await AsyncStorage.getItem(CART_STORAGE_KEY);
+          if (!active) return;
+          if (savedItems) {
+            await AsyncStorage.setItem(cartStorageKey, savedItems);
+            await AsyncStorage.removeItem(CART_STORAGE_KEY);
+          }
+        }
+        if (!savedAddress) {
+          savedAddress = await getPlatformStorageItem(SHIPPING_ADDRESS_STORAGE_KEY);
+          if (!active) return;
+          if (savedAddress) {
+            await setPlatformStorageItem(addressStorageKey, savedAddress);
+            await removePlatformStorageItem(SHIPPING_ADDRESS_STORAGE_KEY);
+          }
+        }
         storageReadSucceeded = true;
         if (!active) return;
 
@@ -153,7 +188,9 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
           try {
             const parsed: unknown = JSON.parse(savedItems);
             if (Array.isArray(parsed)) {
-              const validItems = parsed.filter(isCartItemEntry);
+              const validItems = parsed
+                .filter(isCartItemEntry)
+                .map((item) => ({ ...item, freeShipping: item.freeShipping === true }));
               if (validItems.length !== parsed.length) {
                 console.warn("[Cart storage] Ignored invalid saved cart entries.");
               }
@@ -178,6 +215,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
             console.error("[Address storage] Could not parse saved address data.", error);
           }
         }
+        hydratedStorageKey.current = cartStorageKey;
       } catch (error) {
         console.error("[Cart storage] Could not load saved cart or address.", error);
       } finally {
@@ -189,26 +227,30 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     return () => {
       active = false;
     };
-  }, []);
+  }, [authLoading, cartStorageKey, addressStorageKey]);
 
   useEffect(() => {
-    if (!storageReady) return;
+    if (
+      !storageReady ||
+      authLoading ||
+      hydratedStorageKey.current !== cartStorageKey
+    ) return;
     const savedItems = JSON.stringify(items);
     const savedAddress = shippingAddress ? JSON.stringify(shippingAddress) : null;
 
     storageQueue.current = storageQueue.current
       .then(async () => {
-        await AsyncStorage.setItem(CART_STORAGE_KEY, savedItems);
+        await AsyncStorage.setItem(cartStorageKey, savedItems);
         if (savedAddress) {
-          await setPlatformStorageItem(SHIPPING_ADDRESS_STORAGE_KEY, savedAddress);
+          await setPlatformStorageItem(addressStorageKey, savedAddress);
         } else {
-          await removePlatformStorageItem(SHIPPING_ADDRESS_STORAGE_KEY);
+          await removePlatformStorageItem(addressStorageKey);
         }
       })
       .catch((error: unknown) => {
         console.error("[Cart storage] Could not save cart or address.", error);
       });
-  }, [items, shippingAddress, storageReady]);
+  }, [items, shippingAddress, storageReady, authLoading, cartStorageKey, addressStorageKey]);
 
   const addToCart = useCallback((product: StoreProduct, qty = 1, variant?: string) => {
     cartChangedBeforeHydration.current = true;
@@ -247,6 +289,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
           image: getProductImage(product),
           variant,
           storeName,
+          freeShipping: hasFreeShipping(product),
           quantity: requestedQuantity,
           selected: true,
           stock,
@@ -282,9 +325,12 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     );
   }, []);
 
+  const currentItems = hydratedStorageKey.current === cartStorageKey ? items : [];
+  const currentShippingAddress =
+    hydratedStorageKey.current === cartStorageKey ? shippingAddress : null;
   const allSelected = useMemo(
-    () => items.length > 0 && items.every((item) => item.selected),
-    [items]
+    () => currentItems.length > 0 && currentItems.every((item) => item.selected),
+    [currentItems]
   );
 
   const toggleSelectAll = useCallback(() => {
@@ -310,12 +356,33 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     setItems([]);
   }, []);
 
-  const selectedItems = useMemo(() => items.filter((item) => item.selected), [items]);
+  const selectedItems = useMemo(
+    () => currentItems.filter((item) => item.selected),
+    [currentItems]
+  );
 
   const subtotal = useMemo(
     () => selectedItems.reduce((sum, item) => sum + item.price * item.quantity, 0),
     [selectedItems]
   );
+
+  const nonFreeShippingSubtotal = useMemo(
+    () =>
+      selectedItems.reduce(
+        (sum, item) =>
+          item.freeShipping ? sum : sum + item.price * item.quantity,
+        0
+      ),
+    [selectedItems]
+  );
+
+  const remainingForFreeShipping = useMemo(() => {
+    if (selectedItems.length === 0) return FREE_SHIPPING_THRESHOLD;
+    if (nonFreeShippingSubtotal === 0) return 0;
+    return Math.max(0, FREE_SHIPPING_THRESHOLD - nonFreeShippingSubtotal);
+  }, [selectedItems.length, nonFreeShippingSubtotal]);
+
+  const shippingFee = remainingForFreeShipping === 0 ? 0 : STANDARD_SHIPPING_FEE;
 
   const savedAmount = useMemo(
     () =>
@@ -329,8 +396,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   );
 
   const itemCount = useMemo(
-    () => items.reduce((sum, item) => sum + item.quantity, 0),
-    [items]
+    () => currentItems.reduce((sum, item) => sum + item.quantity, 0),
+    [currentItems]
   );
 
   const selectedCount = useMemo(
@@ -345,15 +412,18 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         return { ok: false, message: "Select at least one item before placing an order." };
       }
       if (!user) {
-        return { ok: false, message: "Please sign in with Google before placing an order." };
+        return { ok: false, message: "Please sign in before placing an order." };
+      }
+      if (orderItems.some((item) => PREVIEW_PRODUCTS.some((product) => product.id === item.productId))) {
+        return { ok: false, message: "Demo products cannot be ordered." };
       }
 
-      const shippingFee = input?.shippingFee ?? 0;
+      const orderShippingFee = input?.shippingFee ?? shippingFee;
       const orderSubtotal = orderItems.reduce(
         (sum, item) => sum + item.price * item.quantity,
         0
       );
-      const total = Math.max(0, orderSubtotal + shippingFee);
+      const total = Math.max(0, orderSubtotal + orderShippingFee);
 
       try {
         const orderEntity = getEntityClient<{ id: string }>(ENTITY_NAMES.Order);
@@ -362,7 +432,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
           user_id: user.id,
           status: "Seller to Pack",
           total,
-          shipping_fee: shippingFee,
+          shipping_fee: orderShippingFee,
           payment_method: input?.paymentMethod ?? "Cash on Delivery",
           shipping_address: input?.shippingAddress,
           items: orderItems.map((item) => ({
@@ -372,6 +442,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
             variant: item.variant,
             quantity: item.quantity,
             price: item.price,
+            free_shipping: item.freeShipping === true,
           })),
         } as Partial<{ id: string }>);
         setItems((prev) => prev.filter((item) => !item.selected));
@@ -388,20 +459,22 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         return { ok: false, message };
       }
     },
-    [selectedItems, user]
+    [selectedItems, shippingFee, user]
   );
 
   return (
     <CartContext.Provider
       value={{
-        items,
+        items: currentItems,
         selectedItems,
         allSelected,
         itemCount,
         selectedCount,
         subtotal,
         savedAmount,
-        shippingAddress,
+        shippingFee,
+        remainingForFreeShipping,
+        shippingAddress: currentShippingAddress,
         setShippingAddress: updateShippingAddress,
         addToCart,
         updateQuantity,

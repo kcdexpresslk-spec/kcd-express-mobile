@@ -14,9 +14,12 @@ interface AuthContextValue {
   error: string | null;
   refreshUser: () => Promise<void>;
   signInWithGoogle: () => Promise<boolean>;
+  signInWithFacebook: () => Promise<boolean>;
   signInWithToken: (token: string) => Promise<void>;
   signOut: () => Promise<void>;
 }
+
+type SocialAuthProvider = "google" | "facebook";
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
@@ -85,21 +88,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  const signInWithGoogle = useCallback(async (): Promise<boolean> => {
+  const signInWithProvider = useCallback(async (provider: SocialAuthProvider): Promise<boolean> => {
     setError(null);
     const redirectUri = Linking.createURL("auth");
-
-    // Matches Base44 SDK's loginWithProvider('google', fromUrl) endpoint:
-    // `${appBaseUrl}/api/apps/auth/login?app_id=${appId}&from_url=${encodeURIComponent(fromUrl)}`
-    const authUrl = `${BASE44_WEB_URL}/api/apps/auth/login?app_id=${encodeURIComponent(
+    const providerPath = provider === "google" ? "" : `/${provider}`;
+    const authUrl = `${BASE44_WEB_URL}/api/apps/auth${providerPath}/login?app_id=${encodeURIComponent(
       BASE44_APP_ID
     )}&from_url=${encodeURIComponent(redirectUri)}`;
+    const providerName = provider === "google" ? "Google" : "Facebook";
 
     try {
       if (Platform.OS === "web" && typeof window !== "undefined") {
-        window.location.href = `${BASE44_WEB_URL}/api/apps/auth/login?app_id=${encodeURIComponent(
-          BASE44_APP_ID
-        )}&from_url=${encodeURIComponent(window.location.href)}`;
+        base44.auth.loginWithProvider(provider, "/");
         return false;
       }
       const result = await WebBrowser.openAuthSessionAsync(authUrl, redirectUri);
@@ -110,19 +110,35 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           return true;
         }
         setError(
-          `Signed in via browser, but no token parameter was returned to ${redirectUri}. Check Base44 OAuth redirect configuration or open ${BASE44_WEB_URL}.`
+          `${providerName} sign-in returned without a session. Allow the mobile callback ${redirectUri} in the Base44 app's OAuth redirect settings, then try again.`
         );
         return false;
       } else if (result.type !== "cancel" && result.type !== "dismiss") {
-        setError("Google sign-in did not complete.");
+        setError(`${providerName} sign-in did not complete.`);
+      } else {
+        setError(
+          `Sign-in closed before completing. If Base44 showed “Invalid redirect domain”, allow ${redirectUri} in the Base44 app's OAuth redirect settings.`
+        );
       }
       return false;
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : "Google sign-in failed";
-      setError(message);
+      const message = err instanceof Error ? err.message : `${providerName} sign-in failed`;
+      const errorMessage = message.toLowerCase().includes("invalid redirect domain")
+        ? `Base44 rejected the mobile callback ${redirectUri}. Add it to the app's OAuth redirect allowlist.`
+        : message;
+      setError(errorMessage);
       return false;
     }
   }, [signInWithToken]);
+
+  const signInWithGoogle = useCallback(
+    () => signInWithProvider("google"),
+    [signInWithProvider]
+  );
+  const signInWithFacebook = useCallback(
+    () => signInWithProvider("facebook"),
+    [signInWithProvider]
+  );
 
   const signOut = useCallback(async () => {
     setLoading(true);
@@ -143,6 +159,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         error,
         refreshUser,
         signInWithGoogle,
+        signInWithFacebook,
         signInWithToken,
         signOut,
       }}

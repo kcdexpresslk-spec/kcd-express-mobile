@@ -1,16 +1,12 @@
 import React from "react";
-import { Platform, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import { Tabs } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useCart } from "@/context/CartContext";
 import { COLORS } from "@/theme/tokens";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 export default function TabsLayout() {
   const { itemCount } = useCart();
-  const insets = useSafeAreaInsets();
-  const bottomInset =
-    Platform.OS === "android" ? Math.max(insets.bottom, 24) : insets.bottom;
 
   return (
     <Tabs
@@ -21,8 +17,6 @@ export default function TabsLayout() {
         tabBarStyle: {
           backgroundColor: COLORS.surface,
           borderTopColor: COLORS.border,
-          height: 62 + bottomInset,
-          paddingBottom: 6 + bottomInset,
           paddingTop: 6,
         },
         tabBarLabelStyle: {

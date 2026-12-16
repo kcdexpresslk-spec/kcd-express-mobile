@@ -6,23 +6,26 @@ Expo Router + TypeScript mobile storefront connected to Base44 App ID `6b1e8ef17
 - `/` — `app/(tabs)/index.tsx` (Home & Featured Products)
 - `/shop` — `app/(tabs)/shop.tsx` (Search, Category Filter, Catalog)
 - `/cart` — `app/(tabs)/cart.tsx` (Cart management & Order submission)
-- `/account` — `app/(tabs)/account.tsx` (Google Login session & Order history)
+- `/account` — `app/(tabs)/account.tsx` (Account session & Order history)
+- Sign in and registration include email/password, Google, and Facebook options.
 
-## Setup Commands (Run inside this folder)
+## Setup
 
-1. Install Expo & React Native dependencies and the Base44 SDK:
+Install the dependencies from this repository:
    ```powershell
-   npm install expo
-   npx expo install expo-router react react-dom react-native react-native-web react-native-safe-area-context react-native-screens expo-linking expo-constants expo-status-bar expo-web-browser expo-secure-store @expo/vector-icons
-   npm install @base44/sdk
+   npm install
    ```
 
-2. (Recommended) Verify your Base44 entities & OAuth settings:
-   - Update `ENTITY_NAMES` and field accessors in `src/config/storefront.ts` if your Base44 app uses different entity/column names (defaulted to `Product`, `CartItem`, `Order`).
-   - Verify the Google OAuth URL / redirect flow in `src/context/AuthContext.tsx` against your installed `@base44/sdk` (`loginWithProvider`) and your Base44 app's auth settings (`kcdexpress://auth`).
-
-3. Start the mobile app:
+Check types and start Expo:
    ```powershell
-   npx expo start
+   npm run typecheck
+   npx expo start --clear
    ```
-   Scan the QR code with **Expo Go** on Android/iOS, or press `a` for Android emulator.
+
+## Base44 configuration
+
+- The Base44 app ID and web URL are configured in `src/config/storefront.ts`.
+- The app expects the `Product` and `Order` entities by default. Change `ENTITY_NAMES` there if your Base44 app uses different names, and ensure the signed-in user has the required entity permissions.
+- Enable Google and Facebook OAuth in the Base44 dashboard and configure the provider redirect URLs for web and the `kcdexpress://auth` app scheme. Provider setup and real OAuth callbacks must be verified in the Base44 dashboard; they cannot be confirmed by this repository's local checks.
+- Preview catalog items are development-only and cannot be ordered. Production builds require a working Product catalog.
+- Cart, wishlist, shipping address, and address-book data are stored on-device in account-scoped keys. Existing unscoped data migrates once to the account active on first use; browser/device storage is not a substitute for server-side access control.

@@ -11,7 +11,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
-import { FREE_SHIPPING_THRESHOLD, formatLkr } from "@/config/storefront";
+import { formatLkr } from "@/config/storefront";
 import { PAYMENT_METHODS, PaymentMethodId } from "@/config/paymentMethods";
 import { useAuth } from "@/context/AuthContext";
 import { useCart } from "@/context/CartContext";
@@ -20,8 +20,14 @@ import { COLORS } from "@/theme/tokens";
 export default function CheckoutScreen() {
   const router = useRouter();
   const { user } = useAuth();
-  const { selectedItems, subtotal, shippingAddress, updateQuantity, placeOrder } =
-    useCart();
+  const {
+    selectedItems,
+    subtotal,
+    shippingFee,
+    shippingAddress,
+    updateQuantity,
+    placeOrder,
+  } = useCart();
 
   const checkoutItems = selectedItems;
   const [paymentMethod, setPaymentMethod] =
@@ -29,8 +35,6 @@ export default function CheckoutScreen() {
   const [paymentError, setPaymentError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  const shippingFee =
-    subtotal >= FREE_SHIPPING_THRESHOLD || subtotal === 0 ? 0 : 373.84;
   const total = subtotal + shippingFee;
 
   const handlePlaceOrder = async () => {

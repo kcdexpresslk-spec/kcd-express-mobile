@@ -14,11 +14,13 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
+import { useAuth } from "@/context/AuthContext";
 import { base44 } from "@/lib/base44";
 import { COLORS } from "@/theme/tokens";
 
 export default function RegisterScreen() {
   const router = useRouter();
+  const { signInWithFacebook, error: authError } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -53,6 +55,23 @@ export default function RegisterScreen() {
     }
   };
 
+  const handleFacebookPress = async () => {
+    setError(null);
+    setSubmitting(true);
+    try {
+      const ok = await signInWithFacebook();
+      if (ok) {
+        router.replace("/");
+      }
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Facebook sign-up failed.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const displayError = error || authError;
+
   return (
     <SafeAreaView style={styles.safe}>
       <KeyboardAvoidingView
@@ -76,9 +95,9 @@ export default function RegisterScreen() {
             </View>
           </View>
 
-          {error ? (
+          {displayError ? (
             <View style={styles.errorBox}>
-              <Text style={styles.errorText}>{error}</Text>
+              <Text style={styles.errorText}>{displayError}</Text>
             </View>
           ) : null}
 
@@ -133,6 +152,42 @@ export default function RegisterScreen() {
               <Text style={styles.primaryButtonText}>Continue</Text>
             )}
           </Pressable>
+
+          <View style={styles.socialDividerRow}>
+            <View style={styles.socialDividerLine} />
+            <Text style={styles.socialDividerText}>Or continue with</Text>
+            <View style={styles.socialDividerLine} />
+          </View>
+
+          <Pressable
+            style={styles.facebookButton}
+            disabled={submitting}
+            onPress={() => void handleFacebookPress()}
+            accessibilityRole="button"
+          >
+            <Ionicons name="logo-facebook" size={20} color="#1877F2" />
+            <Text style={styles.facebookButtonText}>Continue with Facebook</Text>
+          </Pressable>
+
+          <Text style={styles.legalText}>
+            By creating an account, you agree to our{" "}
+            <Text
+              style={styles.legalLink}
+              accessibilityRole="link"
+              onPress={() => router.push("/legal/terms")}
+            >
+              Terms & Conditions
+            </Text>{" "}
+            and{" "}
+            <Text
+              style={styles.legalLink}
+              accessibilityRole="link"
+              onPress={() => router.push("/legal/privacy")}
+            >
+              Privacy Policy
+            </Text>
+            . Draft policies are pending legal review.
+          </Text>
 
           <Pressable onPress={() => router.replace("/login")}>
             <Text style={styles.signInText}>Already have an account? Sign in</Text>
@@ -195,5 +250,22 @@ const styles = StyleSheet.create({
   },
   primaryButtonDisabled: { opacity: 0.6 },
   primaryButtonText: { color: "#FFFFFF", fontSize: 16, fontWeight: "800" },
+  socialDividerRow: { flexDirection: "row", alignItems: "center", gap: 10 },
+  socialDividerLine: { flex: 1, height: 1, backgroundColor: COLORS.border },
+  socialDividerText: { color: COLORS.inkSubtle, fontSize: 13 },
+  facebookButton: {
+    height: 52,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 10,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: 999,
+    backgroundColor: COLORS.surface,
+  },
+  facebookButtonText: { color: COLORS.ink, fontSize: 15, fontWeight: "700" },
+  legalText: { color: COLORS.inkMuted, fontSize: 12, lineHeight: 18, textAlign: "center" },
+  legalLink: { color: COLORS.brandRed, fontWeight: "700" },
   signInText: { color: COLORS.brandRed, textAlign: "center", fontWeight: "700" },
 });

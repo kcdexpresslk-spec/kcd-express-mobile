@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Image,
+  Keyboard,
   NativeScrollEvent,
   NativeSyntheticEvent,
   Pressable,
@@ -16,7 +17,6 @@ import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { ProductCard } from "@/components/ProductCard";
 import {
-  PREVIEW_PRODUCTS,
   StoreProduct,
   formatLkr,
   getProductDiscountPercent,
@@ -41,18 +41,13 @@ const QUICK_CATS = [
   { id: "Toys & Games", icon: "happy" as const, color: "#F59E0B" },
 ];
 
-const COUPONS = [
-  { off: "Rs.19,500 OFF", min: "orders Rs.160,000+" },
-  { off: "Rs.15,000 OFF", min: "orders Rs.120,000+" },
-  { off: "Rs.10,500 OFF", min: "orders Rs.84,000+" },
-];
-
 export default function HomeScreen() {
   const router = useRouter();
   const { width, productColumns, isDesktop, isMobile, containerPadding, containerMaxWidth } =
     useResponsiveLayout();
 
-  const [products, setProducts] = useState<StoreProduct[]>(PREVIEW_PRODUCTS);
+  const [products, setProducts] = useState<StoreProduct[]>([]);
+  const [catalogError, setCatalogError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [selectedCat, setSelectedCat] = useState("For you");
   const [refreshing, setRefreshing] = useState(false);
@@ -61,8 +56,9 @@ export default function HomeScreen() {
 
   const loadProducts = useCallback(async (forceRefresh = false) => {
     try {
-      const { products: loaded } = await fetchStoreProducts(60, forceRefresh);
+      const { products: loaded, error } = await fetchStoreProducts(60, forceRefresh);
       setProducts(loaded);
+      setCatalogError(error ?? null);
     } finally {
       setRefreshing(false);
     }
@@ -73,7 +69,12 @@ export default function HomeScreen() {
   }, [loadProducts]);
 
   const bundleItem = products[0];
-  const superDealItem = products[1] ?? products[0];
+  const superDealItem =
+    products.find(
+      (product) =>
+        product.is_super_deal === true ||
+        (getProductOriginalPrice(product) ?? 0) > getProductPrice(product)
+    ) ?? products[1] ?? products[0];
 
   const feedProducts = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -82,16 +83,52 @@ export default function HomeScreen() {
         selectedCat === "For you" ||
         String(p.category ?? "").toLowerCase().includes(selectedCat.toLowerCase());
       const title = getProductTitle(p).toLowerCase();
-      const qOk = !q || title.includes(q);
+      const description = String(p.description ?? "").toLowerCase();
+      const category = String(p.category ?? "").toLowerCase();
+      const qOk = !q || title.includes(q) || description.includes(q) || category.includes(q);
       return catOk && qOk;
     });
   }, [products, search, selectedCat]);
+  const searchSuggestions = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    if (!query) return [];
+
+    return products
+      .map((product, index) => {
+        const title = getProductTitle(product).toLowerCase();
+        const category = String(product.category ?? "").toLowerCase();
+        const description = String(product.description ?? "").toLowerCase();
+        const matches = title.includes(query) || category.includes(query) || description.includes(query);
+        const rank = title.startsWith(query) ? 0 : title.includes(query) ? 1 : 2;
+        return { product, index, matches, rank };
+      })
+      .filter((entry) => entry.matches)
+      .sort((a, b) => a.rank - b.rank || a.index - b.index)
+      .slice(0, 5)
+      .map((entry) => entry.product);
+  }, [products, search]);
   const fallbackFeedWidth = Math.min(
     isDesktop ? width - containerPadding * 2 : width,
     containerMaxWidth
   );
   const feedWidth = (feedContainerWidth || fallbackFeedWidth) - containerPadding * 2;
   const feedItemWidth = getGridItemWidth(feedWidth, productColumns, 8);
+
+  const openShopSearch = () => {
+    const query = search.trim();
+    Keyboard.dismiss();
+    if (query) {
+      router.push({ pathname: "/(tabs)/shop", params: { search: query } });
+      return;
+    }
+    router.push("/(tabs)/shop");
+  };
+
+  const openProductSuggestion = (product: StoreProduct) => {
+    Keyboard.dismiss();
+    setSearch("");
+    router.push(`/product/${product.id}`);
+  };
 
   const handleScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const y = e.nativeEvent.contentOffset.y;
@@ -113,13 +150,9 @@ export default function HomeScreen() {
             <View style={styles.headerIcons}>
               <Pressable style={styles.coinPill} onPress={() => router.push("/gems")}>
                 <Ionicons name="compass" size={16} color="#D97706" />
-                <Text style={styles.coinCount}>10</Text>
               </Pressable>
               <Pressable style={styles.bellBtn} onPress={() => router.push("/top-stores")}>
                 <Ionicons name="notifications-outline" size={23} color={COLORS.ink} />
-                <View style={styles.bellBadge}>
-                  <Text style={styles.bellBadgeText}>55</Text>
-                </View>
               </Pressable>
             </View>
           </View>
@@ -135,12 +168,58 @@ export default function HomeScreen() {
               value={search}
               onChangeText={setSearch}
               returnKeyType="search"
+              onSubmitEditing={openShopSearch}
             />
-            <Pressable style={styles.searchBtn} onPress={() => router.push("/(tabs)/shop")}>
+            {search.length > 0 ? (
+              <Pressable
+                style={styles.clearSearchBtn}
+                onPress={() => setSearch("")}
+                accessibilityLabel="Clear search"
+              >
+                <Ionicons name="close-circle" size={18} color={COLORS.inkSubtle} />
+              </Pressable>
+            ) : null}
+            <Pressable style={styles.searchBtn} onPress={openShopSearch}>
               <Ionicons name="search" size={16} color="#FFFFFF" />
             </Pressable>
           </View>
         </View>
+
+        {search.trim().length > 0 ? (
+          <View style={styles.searchSuggestions}>
+            {searchSuggestions.length > 0 ? (
+              searchSuggestions.map((product) => (
+                <Pressable
+                  key={product.id}
+                  style={styles.searchSuggestionRow}
+                  accessibilityRole="button"
+                  onPress={() => openProductSuggestion(product)}
+                >
+                  <Ionicons name="search-outline" size={17} color={COLORS.inkSubtle} />
+                  <View style={styles.searchSuggestionDetails}>
+                    <Text style={styles.searchSuggestionTitle} numberOfLines={1}>
+                      {getProductTitle(product)}
+                    </Text>
+                    <Text style={styles.searchSuggestionCategory} numberOfLines={1}>
+                      {product.category || "Product"}
+                    </Text>
+                  </View>
+                  <Text style={styles.searchSuggestionPrice}>
+                    {formatLkr(getProductPrice(product))}
+                  </Text>
+                </Pressable>
+              ))
+            ) : (
+              <Text style={styles.noSearchSuggestions}>No matching products yet.</Text>
+            )}
+            <Pressable style={styles.allSearchResults} onPress={openShopSearch}>
+              <Text style={styles.allSearchResultsText}>
+                See all results for “{search.trim()}”
+              </Text>
+              <Ionicons name="arrow-forward" size={16} color={COLORS.brandRed} />
+            </Pressable>
+          </View>
+        ) : null}
 
         {isScrolled ? (
           <ScrollView
@@ -191,10 +270,10 @@ export default function HomeScreen() {
             onPress={() => router.push("/choice-zone")}
           >
             <View>
-              <Text style={styles.saleEnds}>Sale Ends: Dec 20, 23:59 GMT+5:30</Text>
+              <Text style={styles.saleEnds}>Shop deals and bundles</Text>
               <View style={styles.upToRow}>
-                <Text style={styles.upToPrefix}>UP{"\n"}TO</Text>
-                <Text style={styles.upToPct}>60% OFF</Text>
+                <Text style={styles.upToPrefix}>SHOP</Text>
+                <Text style={styles.upToPct}>DEALS</Text>
                 <View style={styles.arrowCircle}>
                   <Ionicons name="chevron-forward" size={14} color="#0A6A38" />
                 </View>
@@ -215,29 +294,19 @@ export default function HomeScreen() {
           </Pressable>
 
           <View style={styles.couponRow}>
-            {COUPONS.map((c) => (
-              <Pressable
-                key={c.off}
-                style={styles.couponTile}
-                disabled
-              >
-                <Text style={styles.couponOff} numberOfLines={1} adjustsFontSizeToFit>
-                  {c.off}
-                </Text>
-                <Text style={styles.couponMin} numberOfLines={1} adjustsFontSizeToFit>
-                  {c.min}
-                </Text>
-                <View style={styles.couponDash} />
-                <Text style={styles.couponGet}>Coming soon</Text>
-              </Pressable>
-            ))}
+            <View style={styles.couponTile}>
+              <Text style={styles.couponOff}>Coupons</Text>
+              <Text style={styles.couponMin}>Coming soon</Text>
+              <View style={styles.couponDash} />
+              <Text style={styles.couponGet}>Offers will appear here</Text>
+            </View>
           </View>
         </View>
 
         <View style={styles.dualDealsRow}>
           <Pressable style={styles.dualCard} onPress={() => router.push("/freebie")}>
             <Text style={styles.dualTitle}>Bundle deals</Text>
-            <Text style={styles.dualSubRed}>3+ from Rs.900 ›</Text>
+            <Text style={styles.dualSubRed}>Bundle offers coming soon ›</Text>
             {bundleItem && getProductImage(bundleItem) ? (
               <View style={[styles.dualImgBox, isMobile && styles.mobileDualImgBox]}>
                 <Image
@@ -249,29 +318,11 @@ export default function HomeScreen() {
             ) : (
               <View style={[styles.dualImgBox, styles.dualPlaceholder]} />
             )}
-            {bundleItem ? (
-              <>
-                <View style={styles.dualPriceRow}>
-                  <Text style={styles.dualPriceRed}>
-                    {formatLkr(getProductPrice(bundleItem))}
-                  </Text>
-                  {getProductOriginalPrice(bundleItem) ? (
-                    <Text style={styles.dualStrike} numberOfLines={1}>
-                      {formatLkr(getProductOriginalPrice(bundleItem) ?? 0)}
-                    </Text>
-                  ) : null}
-                </View>
-                <Text style={styles.dualSold}>
-                  {bundleItem.sold_count ?? "2,000+"} sold ★{" "}
-                  {typeof bundleItem.rating === "number" ? bundleItem.rating.toFixed(1) : "4.9"}
-                </Text>
-              </>
-            ) : null}
           </Pressable>
 
           <Pressable style={styles.dualCard} onPress={() => router.push("/(tabs)/deals")}>
             <Text style={styles.dualTitle}>SuperDeals</Text>
-            <Text style={styles.dualSubMuted}>Up to 80% off</Text>
+            <Text style={styles.dualSubMuted}>Explore discounted products</Text>
             {superDealItem && getProductImage(superDealItem) ? (
               <View style={[styles.dualImgBox, isMobile && styles.mobileDualImgBox]}>
                 <Image
@@ -295,7 +346,9 @@ export default function HomeScreen() {
                     </Text>
                   ) : null}
                 </View>
-                <Text style={styles.dualSold}>Only 7 left</Text>
+                {typeof superDealItem.stock === "number" && superDealItem.stock > 0 ? (
+                  <Text style={styles.dualSold}>{superDealItem.stock} left</Text>
+                ) : null}
               </>
             ) : null}
           </Pressable>
@@ -326,28 +379,57 @@ export default function HomeScreen() {
 
         {feedProducts.length === 0 ? (
           <View style={styles.centered}>
-            <Text style={styles.emptyText}>No products in "{selectedCat}".</Text>
+            <Text style={styles.emptyText}>
+              {catalogError ?? `No products in "${selectedCat}".`}
+            </Text>
           </View>
         ) : (
-          <ResponsiveContainer
-            style={styles.feedGrid}
-            onLayout={setFeedContainerWidth}
-          >
-            {feedProducts.map((item, idx) => (
-              <ProductCard
-                key={item.id}
-                product={item}
-                aspectRatio={isDesktop ? 1.08 : 1.1}
-                containerStyle={{
-                  width: feedItemWidth,
-                  maxWidth: feedItemWidth,
-                  flexGrow: 0,
-                  flexShrink: 1,
-                }}
-                onPress={() => router.push(`/product/${item.id}`)}
-              />
-            ))}
-          </ResponsiveContainer>
+          productColumns === 2 ? (
+            <ResponsiveContainer
+              style={styles.masonryGrid}
+              onLayout={setFeedContainerWidth}
+            >
+              {[0, 1].map((column) => (
+                <View
+                  key={column}
+                  style={[styles.masonryColumn, { width: feedItemWidth }]}
+                >
+                  {feedProducts
+                    .filter((_, index) => index % 2 === column)
+                    .map((item) => (
+                      <ProductCard
+                        key={item.id}
+                        product={item}
+                        aspectRatio={1.1}
+                        masonry
+                        containerStyle={{ width: "100%" }}
+                        onPress={() => router.push(`/product/${item.id}`)}
+                      />
+                    ))}
+                </View>
+              ))}
+            </ResponsiveContainer>
+          ) : (
+            <ResponsiveContainer
+              style={styles.feedGrid}
+              onLayout={setFeedContainerWidth}
+            >
+              {feedProducts.map((item) => (
+                <ProductCard
+                  key={item.id}
+                  product={item}
+                  aspectRatio={isDesktop ? 1.08 : 1.1}
+                  containerStyle={{
+                    width: feedItemWidth,
+                    maxWidth: feedItemWidth,
+                    flexGrow: 0,
+                    flexShrink: 1,
+                  }}
+                  onPress={() => router.push(`/product/${item.id}`)}
+                />
+              ))}
+            </ResponsiveContainer>
+          )
         )}
       </ScrollView>
     </SafeAreaView>
@@ -396,7 +478,12 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   bellBadgeText: { color: "#FFFFFF", fontSize: 9.5, fontWeight: "800" },
-  searchBarWrap: { paddingHorizontal: 14, paddingBottom: 8, paddingTop: 2 },
+  searchBarWrap: {
+    paddingHorizontal: 14,
+    paddingBottom: 8,
+    paddingTop: 2,
+    zIndex: 20,
+  },
   searchBar: {
     flexDirection: "row",
     alignItems: "center",
@@ -411,12 +498,52 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.surface,
   },
   searchInput: { flex: 1, fontSize: 14.5, color: COLORS.ink, paddingVertical: 4 },
+  clearSearchBtn: { padding: 3 },
   searchBtn: {
     backgroundColor: COLORS.ink,
     borderRadius: 999,
     paddingHorizontal: 16,
     paddingVertical: 7,
   },
+  searchSuggestions: {
+    marginHorizontal: 14,
+    marginBottom: 8,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: 12,
+    overflow: "hidden",
+    zIndex: 20,
+    elevation: 8,
+    shadowColor: "#000000",
+    shadowOpacity: 0.12,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 5 },
+  },
+  searchSuggestionRow: {
+    minHeight: 54,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.surfaceMuted,
+  },
+  searchSuggestionDetails: { flex: 1, minWidth: 0, gap: 2 },
+  searchSuggestionTitle: { color: COLORS.ink, fontSize: 13, fontWeight: "700" },
+  searchSuggestionCategory: { color: COLORS.inkSubtle, fontSize: 11 },
+  searchSuggestionPrice: { color: COLORS.brandRed, fontSize: 12, fontWeight: "800" },
+  noSearchSuggestions: { color: COLORS.inkSubtle, fontSize: 13, padding: 14 },
+  allSearchResults: {
+    minHeight: 42,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 12,
+    backgroundColor: COLORS.surfaceSoft,
+  },
+  allSearchResultsText: { color: COLORS.brandRed, fontSize: 12.5, fontWeight: "700" },
   compactCatStrip: {
     paddingHorizontal: 14,
     gap: 18,
@@ -541,6 +668,15 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     flexWrap: "wrap",
     alignItems: "flex-start",
+    gap: 8,
+  },
+  masonryGrid: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 8,
+  },
+  masonryColumn: {
+    flexDirection: "column",
     gap: 8,
   },
   centered: { paddingVertical: 32, alignItems: "center" },

@@ -2,6 +2,7 @@ export const BASE44_APP_ID = "6b1e8ef17876abdc843cf554";
 export const BASE44_WEB_URL = "https://kcd-express.base44.app";
 export const BASE44_SERVER_URL = "https://base44.app";
 export const FREE_SHIPPING_THRESHOLD = 3780;
+export const STANDARD_SHIPPING_FEE = 373.84;
 
 /**
  * Update these entity names if your Base44 app uses different schema names.
@@ -116,6 +117,13 @@ export function getProductImage(product: StoreProduct): string | undefined {
   }
   const url = product.image_url || product.image;
   return typeof url === "string" && url.length > 0 ? url : undefined;
+}
+
+export function hasFreeShipping(product: StoreProduct): boolean {
+  if (typeof product.free_shipping === "boolean") {
+    return product.free_shipping;
+  }
+  return typeof product.shipping_fee === "number" && product.shipping_fee === 0;
 }
 
 export function getProductImages(product: StoreProduct): string[] {

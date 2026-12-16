@@ -11,14 +11,16 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import {
   StoreProduct,
   formatLkr,
   getProductImage,
+  getProductOriginalPrice,
   getProductPrice,
   getProductTitle,
+  hasFreeShipping,
 } from "@/config/storefront";
 import { useCart } from "@/context/CartContext";
 import { fetchStoreProducts } from "@/lib/base44";
@@ -40,15 +42,18 @@ const DEFAULT_SIDEBAR_CATS = [
 
 export default function ShopScreen() {
   const router = useRouter();
+  const { search: searchParam } = useLocalSearchParams<{ search?: string }>();
   const { addToCart } = useCart();
-  const { width, productColumns, isMobile } = useResponsiveLayout();
-  const sidebarWidth = width < 600 ? 88 : 104;
-  const productPaneWidth = width - (isMobile ? 0 : sidebarWidth) - 20;
+  const { width, productColumns } = useResponsiveLayout();
+  const sidebarWidth = width < 360 ? 72 : width < 600 ? 84 : 104;
+  const productPaneWidth = width - sidebarWidth - 20;
   const gridItemWidth = getGridItemWidth(productPaneWidth, productColumns, 8);
   const miniImageHeight = Math.min(132, Math.max(100, width * 0.32));
 
   const [products, setProducts] = useState<StoreProduct[]>([]);
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(
+    typeof searchParam === "string" ? searchParam : ""
+  );
   const [selectedCategory, setSelectedCategory] = useState("For you");
   const [filterChip, setFilterChip] = useState<"For you" | "Deals" | "Trends">("For you");
   const [sortBy, setSortBy] = useState<"default" | "priceLow" | "priceHigh" | "rating">("default");
@@ -62,8 +67,9 @@ export default function ShopScreen() {
   const loadProducts = useCallback(async () => {
     setError(null);
     try {
-      const { products: loaded } = await fetchStoreProducts(100);
+      const { products: loaded, error: catalogError } = await fetchStoreProducts(100);
       setProducts(loaded);
+      setError(catalogError ?? null);
     } catch (err: unknown) {
       const message =
         err instanceof Error
@@ -79,6 +85,10 @@ export default function ShopScreen() {
   useEffect(() => {
     void loadProducts();
   }, [loadProducts]);
+
+  useEffect(() => {
+    setSearch(typeof searchParam === "string" ? searchParam : "");
+  }, [searchParam]);
 
   const categories = useMemo(() => {
     const merged = new Set<string>(DEFAULT_SIDEBAR_CATS);
@@ -98,14 +108,20 @@ export default function ShopScreen() {
         String(p.category ?? "").toLowerCase() === selectedCategory.toLowerCase();
       const title = getProductTitle(p).toLowerCase();
       const desc = String(p.description ?? "").toLowerCase();
-      const queryMatches = !q || title.includes(q) || desc.includes(q);
+      const category = String(p.category ?? "").toLowerCase();
+      const queryMatches = !q || title.includes(q) || desc.includes(q) || category.includes(q);
       const priceMatches = maxPrice === null || getProductPrice(p) <= maxPrice;
       const ratingMatches = Number(p.rating ?? 0) >= minRating;
       const stockMatches =
         !inStockOnly || p.in_stock !== false && (typeof p.stock !== "number" || p.stock > 0);
       const chipMatches =
         filterChip === "For you" ||
-        (filterChip === "Deals" ? Boolean(p.is_super_deal || p.original_price) : true);
+        (filterChip === "Deals"
+          ? Boolean(
+              p.is_super_deal ||
+                (getProductOriginalPrice(p) ?? 0) > getProductPrice(p)
+            )
+          : true);
       return catMatches && queryMatches && priceMatches && ratingMatches && stockMatches && chipMatches;
     });
     if (sortBy === "priceLow") return [...list].sort((a, b) => getProductPrice(a) - getProductPrice(b));
@@ -132,105 +148,71 @@ export default function ShopScreen() {
         </View>
         <Pressable style={styles.bellWrap} onPress={() => router.push("/(tabs)/deals")}>
           <Ionicons name="notifications-outline" size={22} color={COLORS.ink} />
-          <View style={styles.bellBadge}>
-            <Text style={styles.bellBadgeText}>9</Text>
-          </View>
         </Pressable>
       </View>
 
       <View style={styles.countdownStrip}>
-        <Text style={styles.countdownTitle}>SPECIAL DEALS</Text>
-        <Text style={styles.countdownEnds}>Ends:</Text>
-        <View style={styles.timeBox}>
-          <Text style={styles.timeText}>19</Text>
-        </View>
-        <Text style={styles.colon}>:</Text>
-        <View style={styles.timeBox}>
-          <Text style={styles.timeText}>42</Text>
-        </View>
-        <Text style={styles.colon}>:</Text>
-        <View style={styles.timeBox}>
-          <Text style={styles.timeText}>14</Text>
-        </View>
+        <Text style={styles.countdownTitle}>Browse the catalog</Text>
       </View>
 
-      {isMobile ? (
+      <View style={styles.splitBody}>
         <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.mobileCategoryRow}
+          style={[styles.sidebar, { width: sidebarWidth, maxWidth: sidebarWidth }]}
+          showsVerticalScrollIndicator={false}
         >
           {categories.map((cat) => {
             const active = cat === selectedCategory;
             return (
               <Pressable
                 key={cat}
-                style={[styles.mobileCategoryChip, active && styles.mobileCategoryChipActive]}
+                style={[styles.sideItem, active && styles.sideItemActive]}
                 onPress={() => setSelectedCategory(cat)}
               >
-                <Text
-                  style={[styles.mobileCategoryText, active && styles.mobileCategoryTextActive]}
-                  numberOfLines={1}
-                >
+                <Text style={[styles.sideText, active && styles.sideTextActive]}>
                   {cat}
                 </Text>
               </Pressable>
             );
           })}
         </ScrollView>
-      ) : null}
 
-      <View style={styles.splitBody}>
-        {!isMobile ? (
+        <View style={styles.rightPane}>
           <ScrollView
-            style={[styles.sidebar, { width: sidebarWidth, maxWidth: sidebarWidth }]}
-            showsVerticalScrollIndicator={false}
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={styles.chipsScroll}
+            contentContainerStyle={styles.chipsRow}
           >
-            {categories.map((cat) => {
-              const active = cat === selectedCategory;
+            {([
+              { label: "For you", icon: "heart" as const },
+              { label: "Deals", icon: "pricetag" as const },
+              { label: "Trends", icon: "trending-up" as const },
+            ] as const).map((chip) => {
+              const active = chip.label === filterChip;
               return (
                 <Pressable
-                  key={cat}
-                  style={[styles.sideItem, active && styles.sideItemActive]}
-                  onPress={() => setSelectedCategory(cat)}
+                  key={chip.label}
+                  style={[styles.filterChip, active && styles.filterChipActive]}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
+                  onPress={() => setFilterChip(chip.label)}
                 >
-                  <Text
-                    style={[styles.sideText, active && styles.sideTextActive]}
-                    numberOfLines={2}
-                  >
-                    {cat}
+                  <Ionicons
+                    name={chip.icon}
+                    size={18}
+                    color={active ? COLORS.brandRed : COLORS.inkMuted}
+                  />
+                  <Text style={[styles.filterChipText, active && styles.filterChipTextActive]}>
+                    {chip.label}
                   </Text>
                 </Pressable>
               );
             })}
           </ScrollView>
-        ) : null}
-
-        <View style={styles.rightPane}>
-          <View style={styles.chipsRow}>
-            {(["For you", "Deals", "Trends"] as const).map((chip) => {
-              const active = chip === filterChip;
-              return (
-                <Pressable
-                  key={chip}
-                  style={[styles.filterChip, active && styles.filterChipActive]}
-                  onPress={() => setFilterChip(chip)}
-                >
-                  {chip === "Deals" ? (
-                    <Ionicons name="pricetag" size={12} color={COLORS.brandRed} />
-                  ) : chip === "Trends" ? (
-                    <Ionicons name="trending-up" size={12} color={COLORS.brandRed} />
-                  ) : null}
-                  <Text style={[styles.filterChipText, active && styles.filterChipTextActive]}>
-                    {chip}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
+            style={styles.sortScroll}
             contentContainerStyle={styles.filterBar}
           >
             {([
@@ -242,6 +224,8 @@ export default function ShopScreen() {
               <Pressable
                 key={sort.id}
                 style={[styles.filterChip, sortBy === sort.id && styles.filterChipActive]}
+                accessibilityRole="button"
+                accessibilityState={{ selected: sortBy === sort.id }}
                 onPress={() => setSortBy(sort.id)}
               >
                 <Text
@@ -279,6 +263,7 @@ export default function ShopScreen() {
             </View>
           ) : (
             <FlatList
+              style={styles.productList}
               key={productColumns}
               data={filtered}
               keyExtractor={(item) => item.id}
@@ -318,7 +303,7 @@ export default function ShopScreen() {
                       <Image
                         source={{ uri: img }}
                         style={[styles.miniImg, { height: miniImageHeight }]}
-                        resizeMode="cover"
+                        resizeMode="contain"
                       />
                     ) : (
                       <View
@@ -334,6 +319,16 @@ export default function ShopScreen() {
                     <Text style={styles.miniTitle} numberOfLines={2}>
                       {getProductTitle(item)}
                     </Text>
+                    {hasFreeShipping(item) ? (
+                      <View style={styles.miniFreeShip}>
+                        <Ionicons
+                          name="car-outline"
+                          size={13}
+                          color={COLORS.commitmentGreen}
+                        />
+                        <Text style={styles.miniFreeShipText}>Free shipping</Text>
+                      </View>
+                    ) : null}
                     <View style={styles.miniFooter}>
                       <Text style={styles.miniPrice}>{formatLkr(getProductPrice(item))}</Text>
                       <Pressable
@@ -416,21 +411,6 @@ const styles = StyleSheet.create({
   timeText: { color: "#FFFFFF", fontSize: 11.5, fontWeight: "800" },
   colon: { fontWeight: "800", color: COLORS.ink },
   splitBody: { flex: 1, flexDirection: "row" },
-  mobileCategoryRow: { paddingHorizontal: 10, paddingVertical: 8, gap: 8 },
-  mobileCategoryChip: {
-    backgroundColor: COLORS.surfaceMuted,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-  },
-  mobileCategoryChipActive: {
-    backgroundColor: COLORS.brandRed,
-    borderColor: COLORS.brandRed,
-  },
-  mobileCategoryText: { color: COLORS.inkMuted, fontSize: 12, fontWeight: "600" },
-  mobileCategoryTextActive: { color: COLORS.surface, fontWeight: "800" },
   sidebar: {
     width: 104,
     maxWidth: 104,
@@ -448,20 +428,25 @@ const styles = StyleSheet.create({
   },
   sideText: { fontSize: 12, color: COLORS.inkMuted, fontWeight: "500", lineHeight: 16 },
   sideTextActive: { color: COLORS.brandRed, fontWeight: "800" },
-  rightPane: { flex: 1, backgroundColor: COLORS.surface },
+  rightPane: { flex: 1, minWidth: 0, backgroundColor: COLORS.surface },
+  chipsScroll: { height: 44, flexGrow: 0, flexShrink: 0 },
   chipsRow: {
     flexDirection: "row",
+    alignItems: "center",
     gap: 8,
     paddingHorizontal: 10,
-    paddingVertical: 10,
+    paddingVertical: 4,
   },
+  sortScroll: { height: 44, flexGrow: 0, flexShrink: 0 },
   filterChip: {
+    minHeight: 32,
+    flexShrink: 0,
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
     backgroundColor: COLORS.surfaceMuted,
     paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingVertical: 7,
     borderRadius: 8,
     borderWidth: 1,
     borderColor: "transparent",
@@ -470,10 +455,16 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.surface,
     borderColor: COLORS.brandRed,
   },
-  filterChipText: { fontSize: 12, fontWeight: "600", color: COLORS.inkMuted },
+  filterChipText: { fontSize: 13, fontWeight: "600", color: COLORS.inkMuted },
   filterChipTextActive: { color: COLORS.brandRed, fontWeight: "800" },
   paneContent: { padding: 10, gap: 10 },
-  filterBar: { paddingHorizontal: 10, paddingBottom: 8, gap: 6 },
+  filterBar: {
+    alignItems: "center",
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    gap: 6,
+  },
+  productList: { flex: 1, minHeight: 0 },
   paneRow: { gap: 8 },
   miniCard: {
     backgroundColor: COLORS.surfaceSoft,
@@ -490,6 +481,8 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   miniTitle: { fontSize: 12, color: COLORS.ink, fontWeight: "500", minHeight: 32 },
+  miniFreeShip: { flexDirection: "row", alignItems: "center", gap: 4 },
+  miniFreeShipText: { color: COLORS.commitmentGreen, fontSize: 11, fontWeight: "700" },
   miniFooter: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   miniPrice: { fontSize: 13, fontWeight: "800", color: COLORS.brandRed },
   centered: { flex: 1, alignItems: "center", justifyContent: "center", padding: 28 },

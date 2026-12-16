@@ -3,6 +3,7 @@ import { Platform } from "react-native";
 import { createClient } from "@base44/sdk";
 import {
   BASE44_APP_ID,
+  BASE44_WEB_URL,
   ENTITY_NAMES,
   PREVIEW_PRODUCTS,
   StoreProduct,
@@ -17,6 +18,7 @@ const TOKEN_STORAGE_KEY = "kcd_express_base44_token";
 
 export const base44 = createClient({
   appId: BASE44_APP_ID,
+  appBaseUrl: BASE44_WEB_URL,
   options: {
     onError: (error) => {
       console.warn("[Base44 SDK Error]", error?.message ?? error);
@@ -91,6 +93,7 @@ export function getEntityClient<T = Record<string, unknown>>(entityName: string)
 interface ProductsResult {
   products: StoreProduct[];
   isPreview: boolean;
+  error?: string;
 }
 
 let cachedProductsResult: ProductsResult | null = null;
@@ -117,6 +120,7 @@ export async function fetchStoreProducts(
   }
 
   const request = (async (): Promise<ProductsResult> => {
+    let catalogError = "No products are currently available.";
     try {
       const entity = getEntityClient<StoreProduct>(ENTITY_NAMES.Product);
       const list = await entity.list("-created_date", limit, 0);
@@ -125,10 +129,16 @@ export async function fetchStoreProducts(
         cachedProductsLimit = limit;
         return cachedProductsResult;
       }
+      if (!Array.isArray(list)) {
+        catalogError = "Unable to load the product catalog. Please try again.";
+      }
     } catch (error) {
-      console.warn("[Product catalog] Base44 request failed; using preview products.", error);
+      console.warn("[Product catalog] Base44 request failed.", error);
+      catalogError = "Unable to load the product catalog. Please try again.";
     }
-    cachedProductsResult = { products: PREVIEW_PRODUCTS, isPreview: true };
+    cachedProductsResult = __DEV__
+      ? { products: PREVIEW_PRODUCTS, isPreview: true }
+      : { products: [], isPreview: false, error: catalogError };
     cachedProductsLimit = limit;
     return cachedProductsResult;
   });
@@ -143,7 +153,7 @@ export async function fetchStoreProducts(
 
 export async function fetchStoreProductById(id: string): Promise<StoreProduct | null> {
   const previewMatch = PREVIEW_PRODUCTS.find((p) => p.id === id);
-  if (previewMatch) {
+  if (__DEV__ && previewMatch) {
     return previewMatch;
   }
   if (cachedProductsResult) {

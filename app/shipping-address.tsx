@@ -80,7 +80,7 @@ export default function ShippingAddressScreen() {
           <Text style={styles.headerTitle}>Order confirmation</Text>
           <View style={styles.encryptedRow}>
             <Ionicons name="checkmark" size={13} color={COLORS.commitmentGreen} />
-            <Text style={styles.encryptedText}>All information is encrypted</Text>
+            <Text style={styles.encryptedText}>Address saved for checkout</Text>
           </View>
         </View>
         <Ionicons name="help-circle-outline" size={22} color={COLORS.inkMuted} />

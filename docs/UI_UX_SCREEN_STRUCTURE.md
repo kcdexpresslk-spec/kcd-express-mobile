@@ -16,7 +16,7 @@
 | Area | Mobile | Tablet | Desktop |
 |---|---|---|---|
 | Customer home | Bottom navigation, single-column sections | Two-column product grid | Header, category rail, 4-5 product columns |
-| Catalog | Search header and product grid | Filter drawer or fixed sidebar | Persistent filters and catalog columns |
+| Catalog | Search header, category rail and two-column product grid | Filter drawer or fixed sidebar | Persistent filters and catalog columns |
 | Product details | Single-column gallery and content | Two-column gallery/details | Gallery, details and purchase panel in three areas |
 | Checkout | Full-width steps | Two-column checkout summary | Main checkout form plus sticky order summary |
 | Account | Section cards and bottom navigation | Two-column dashboard cards | Persistent account navigation |
@@ -25,8 +25,12 @@
 ### Mobile Interaction and Loading
 
 - Keep bottom navigation and fixed purchase actions above the device safe areas.
-- Use horizontally scrollable category chips on narrow catalog screens; reserve the side category rail for wider layouts.
-- Keep product grids at two columns on phones, with card widths derived from the available content width.
+- Keep the same side category rail and two-column catalog on iOS and Android phones; narrow the rail on compact screens.
+- Keep Shop category and deal filters icon-labeled, comfortably tappable, and horizontally scrollable on narrow screens.
+- Keep catalog sort controls visible and tappable on compact screens; show free-shipping eligibility inside each matching product card.
+- Show product search suggestions while typing, matched against product names, descriptions and categories.
+- Use two independently flowing masonry columns for the phone home feed; align the first items at the top and let later cards follow their own image and content heights.
+- Keep product card widths derived from the available content width.
 - Show animated product-card placeholders while catalog or product data is loading, then replace them with real content.
 - Product galleries support swipe paging and a full-screen image viewer; cart additions show a brief confirmation.
 - Keep checkout steps, address details, payment choices and the final action usable on short screens without horizontal overflow.
@@ -41,6 +45,7 @@
 - OTP verification
 - Password recovery
 - Password reset
+- Google and Facebook sign-in on login; Facebook sign-up on registration
 - Social login confirmation
 - Security settings
 
@@ -150,6 +155,7 @@ Each checkout must clearly show seller sub-orders, delivery groups, discounts an
 - Notifications
 - Coupons
 - Loyalty points
+- Legal and policy pages: Terms & Conditions, Privacy Policy, Returns & Refunds (drafts pending Sri Lankan legal review)
 - Support tickets
 - Ticket details
 - Security settings

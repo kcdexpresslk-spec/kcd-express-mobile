@@ -88,7 +88,7 @@ export default function AccountScreen() {
                 </View>
                 <View style={{ flex: 1, gap: 2 }}>
                   <Text style={styles.userName}>Welcome to KCD Express</Text>
-                  <Text style={styles.userSub}>Sign in with Google for orders & Gems</Text>
+                  <Text style={styles.userSub}>Sign in for orders & Gems</Text>
                 </View>
                 <Pressable style={styles.signInPill} onPress={() => router.push("/login")}>
                   <Text style={styles.signInPillText}>Sign in</Text>
@@ -223,6 +223,11 @@ export default function AccountScreen() {
                     label: "Wishlist",
                     icon: "heart-outline" as const,
                     route: "/wishlist",
+                  },
+                  {
+                    label: "Legal & Policies",
+                    icon: "document-text-outline" as const,
+                    route: "/legal/terms",
                   },
                 ].map((item) => (
                   <Pressable
