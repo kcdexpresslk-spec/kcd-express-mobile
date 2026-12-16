@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   FlatList,
   Image,
+  Keyboard,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -17,16 +18,18 @@ import {
   StoreProduct,
   formatLkr,
   getProductImage,
-  getProductOriginalPrice,
   getProductPrice,
   getProductTitle,
   hasFreeShipping,
+  isProductOnDeal,
+  matchesProductSearch,
 } from "@/config/storefront";
 import { useCart } from "@/context/CartContext";
 import { fetchStoreProducts } from "@/lib/base44";
 import { COLORS } from "@/theme/tokens";
 import { getGridItemWidth, useResponsiveLayout } from "@/hooks/useResponsiveLayout";
 import { ProductGridSkeleton } from "@/components/ProductGridSkeleton";
+import { ProductSearchSuggestions } from "@/components/ProductSearchSuggestions";
 
 const DEFAULT_SIDEBAR_CATS = [
   "For you",
@@ -45,7 +48,7 @@ export default function ShopScreen() {
   const { search: searchParam } = useLocalSearchParams<{ search?: string }>();
   const { addToCart } = useCart();
   const { width, productColumns } = useResponsiveLayout();
-  const sidebarWidth = width < 360 ? 72 : width < 600 ? 84 : 104;
+  const sidebarWidth = width < 360 ? 84 : width < 600 ? 96 : 116;
   const productPaneWidth = width - sidebarWidth - 20;
   const gridItemWidth = getGridItemWidth(productPaneWidth, productColumns, 8);
   const miniImageHeight = Math.min(132, Math.max(100, width * 0.32));
@@ -60,6 +63,7 @@ export default function ShopScreen() {
   const [maxPrice, setMaxPrice] = useState<number | null>(null);
   const [minRating, setMinRating] = useState<number>(0);
   const [inStockOnly, setInStockOnly] = useState(false);
+  const [showSearchSuggestions, setShowSearchSuggestions] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -101,27 +105,18 @@ export default function ShopScreen() {
   }, [products]);
 
   const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
     const list = products.filter((p) => {
       const catMatches =
         selectedCategory === "For you" ||
         String(p.category ?? "").toLowerCase() === selectedCategory.toLowerCase();
-      const title = getProductTitle(p).toLowerCase();
-      const desc = String(p.description ?? "").toLowerCase();
-      const category = String(p.category ?? "").toLowerCase();
-      const queryMatches = !q || title.includes(q) || desc.includes(q) || category.includes(q);
+      const queryMatches = matchesProductSearch(p, search);
       const priceMatches = maxPrice === null || getProductPrice(p) <= maxPrice;
       const ratingMatches = Number(p.rating ?? 0) >= minRating;
       const stockMatches =
         !inStockOnly || p.in_stock !== false && (typeof p.stock !== "number" || p.stock > 0);
       const chipMatches =
         filterChip === "For you" ||
-        (filterChip === "Deals"
-          ? Boolean(
-              p.is_super_deal ||
-                (getProductOriginalPrice(p) ?? 0) > getProductPrice(p)
-            )
-          : true);
+        (filterChip === "Deals" ? isProductOnDeal(p) : true);
       return catMatches && queryMatches && priceMatches && ratingMatches && stockMatches && chipMatches;
     });
     if (sortBy === "priceLow") return [...list].sort((a, b) => getProductPrice(a) - getProductPrice(b));
@@ -140,16 +135,53 @@ export default function ShopScreen() {
             placeholder="Search products..."
             placeholderTextColor={COLORS.inkSubtle}
             value={search}
-            onChangeText={setSearch}
+            onChangeText={(value) => {
+              setSearch(value);
+              setShowSearchSuggestions(Boolean(value.trim()));
+            }}
+            onFocus={() => setShowSearchSuggestions(Boolean(search.trim()))}
+            onSubmitEditing={() => {
+              Keyboard.dismiss();
+              setShowSearchSuggestions(false);
+            }}
+            returnKeyType="search"
           />
-          <View style={styles.searchIconBtn}>
+          <Pressable
+            style={styles.searchIconBtn}
+            onPress={() => {
+              Keyboard.dismiss();
+              setShowSearchSuggestions(false);
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Search products"
+          >
             <Ionicons name="search" size={16} color="#FFFFFF" />
-          </View>
+          </Pressable>
         </View>
-        <Pressable style={styles.bellWrap} onPress={() => router.push("/(tabs)/deals")}>
+        <Pressable
+          style={styles.bellWrap}
+          onPress={() => router.push("/notifications")}
+          accessibilityRole="button"
+          accessibilityLabel="Notifications"
+        >
           <Ionicons name="notifications-outline" size={22} color={COLORS.ink} />
         </Pressable>
       </View>
+
+      <ProductSearchSuggestions
+        products={products}
+        query={search}
+        visible={showSearchSuggestions}
+        onSelectProduct={(product) => {
+          Keyboard.dismiss();
+          setShowSearchSuggestions(false);
+          router.push(`/product/${product.id}`);
+        }}
+        onSeeAll={() => {
+          Keyboard.dismiss();
+          setShowSearchSuggestions(false);
+        }}
+      />
 
       <View style={styles.countdownStrip}>
         <Text style={styles.countdownTitle}>Browse the catalog</Text>

@@ -110,6 +110,7 @@ export default function LegalDocumentScreen() {
 
       <ScrollView
         horizontal
+        style={styles.tabScroll}
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.tabs}
       >
@@ -173,13 +174,21 @@ const styles = StyleSheet.create({
   },
   headerTitle: { fontSize: 17, fontWeight: "800", color: COLORS.ink },
   headerSpacer: { width: 24 },
-  tabs: { paddingHorizontal: 14, paddingVertical: 10, gap: 8 },
+  tabScroll: { flexGrow: 0, flexShrink: 0 },
+  tabs: {
+    alignItems: "center",
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    gap: 8,
+  },
   tab: {
     borderWidth: 1,
     borderColor: COLORS.border,
     borderRadius: 999,
     paddingHorizontal: 14,
     paddingVertical: 8,
+    minHeight: 38,
+    justifyContent: "center",
   },
   tabActive: { backgroundColor: COLORS.brandRed, borderColor: COLORS.brandRed },
   tabText: { color: COLORS.inkMuted, fontSize: 13, fontWeight: "700" },

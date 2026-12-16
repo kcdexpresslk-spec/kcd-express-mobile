@@ -4,6 +4,7 @@ import {
   Alert,
   FlatList,
   Image,
+  Keyboard,
   Pressable,
   StyleSheet,
   Text,
@@ -14,6 +15,7 @@ import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { ProductCard } from "@/components/ProductCard";
+import { ProductSearchSuggestions } from "@/components/ProductSearchSuggestions";
 import {
   StoreProduct,
   formatLkr,
@@ -21,6 +23,8 @@ import {
   getProductOriginalPrice,
   getProductPrice,
   getProductTitle,
+  isProductOnDeal,
+  matchesProductSearch,
 } from "@/config/storefront";
 import { fetchStoreProducts } from "@/lib/base44";
 import { COLORS } from "@/theme/tokens";
@@ -53,6 +57,7 @@ export default function StorefrontScreen() {
   const [subFilter, setSubFilter] = useState<"hot" | "added" | "reviews">("hot");
   const [sortBy, setSortBy] = useState<"best" | "popular" | "price">("best");
   const [loading, setLoading] = useState(true);
+  const [showSearchSuggestions, setShowSearchSuggestions] = useState(false);
 
   const loadStoreProducts = useCallback(async () => {
     setLoading(true);
@@ -68,19 +73,22 @@ export default function StorefrontScreen() {
     void loadStoreProducts();
   }, [loadStoreProducts]);
 
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
+  const storeProducts = useMemo(() => {
     const normalizedStoreName = storeName.trim().toLowerCase();
-    const list = products.filter((p) => {
+    return products.filter((p) => {
       const productStoreName =
         typeof p.store_name === "string" && p.store_name.trim()
           ? p.store_name.trim()
           : "KCD Official Store";
-      if (productStoreName.toLowerCase() !== normalizedStoreName) return false;
-      const title = getProductTitle(p).toLowerCase();
-      if (q && !title.includes(q)) return false;
+      return productStoreName.toLowerCase() === normalizedStoreName;
+    });
+  }, [products, storeName]);
+
+  const filtered = useMemo(() => {
+    const list = storeProducts.filter((p) => {
+      if (!matchesProductSearch(p, search)) return false;
       if (activeTab === "sale") {
-        return Boolean(p.original_price || p.discount_percent || p.is_super_deal);
+        return isProductOnDeal(p);
       }
       if (activeTab === "new") {
         return typeof p.created_date === "string" && Number.isFinite(Date.parse(p.created_date));
@@ -103,7 +111,7 @@ export default function StorefrontScreen() {
       return [...list].sort((a, b) => Number(b.rating ?? 0) - Number(a.rating ?? 0));
     }
     return list;
-  }, [products, search, activeTab, sortBy]);
+  }, [storeProducts, search, activeTab, sortBy]);
 
   const topThree = useMemo(() => {
     const base = [...filtered];
@@ -129,14 +137,46 @@ export default function StorefrontScreen() {
               placeholder={`Search in ${storeName}`}
               placeholderTextColor={COLORS.inkSubtle}
               value={search}
-              onChangeText={setSearch}
+              onChangeText={(value) => {
+                setSearch(value);
+                setShowSearchSuggestions(Boolean(value.trim()));
+              }}
+              onFocus={() => setShowSearchSuggestions(Boolean(search.trim()))}
+              onSubmitEditing={() => {
+                Keyboard.dismiss();
+                setShowSearchSuggestions(false);
+              }}
+              returnKeyType="search"
             />
-            <View style={styles.searchBtn}>
+            <Pressable
+              style={styles.searchBtn}
+              onPress={() => {
+                Keyboard.dismiss();
+                setShowSearchSuggestions(false);
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Search this store"
+            >
               <Ionicons name="search" size={14} color="#FFFFFF" />
-            </View>
+            </Pressable>
           </View>
           <Ionicons name="ellipsis-vertical" size={19} color="#FFFFFF" />
         </View>
+
+        <ProductSearchSuggestions
+          products={storeProducts}
+          query={search}
+          visible={showSearchSuggestions}
+          onSelectProduct={(product) => {
+            Keyboard.dismiss();
+            setShowSearchSuggestions(false);
+            router.push(`/product/${product.id}`);
+          }}
+          onSeeAll={() => {
+            Keyboard.dismiss();
+            setShowSearchSuggestions(false);
+          }}
+        />
 
         <View style={styles.storeIdentityRow}>
           <View style={styles.avatar}>

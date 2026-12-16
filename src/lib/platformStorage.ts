@@ -2,7 +2,29 @@ import { Platform } from "react-native";
 import * as SecureStore from "expo-secure-store";
 
 export function getUserScopedStorageKey(key: string, userId?: string): string {
-  return `${key}::${userId ? `user:${encodeURIComponent(userId)}` : "guest"}`;
+  if (Platform.OS === "web") {
+    return `${key}::${userId ? `user:${encodeURIComponent(userId)}` : "guest"}`;
+  }
+
+  const scope = userId ? `user.${userId}` : "guest";
+  return `${encodeSecureStoreKeyPart(key)}.${encodeSecureStoreKeyPart(scope)}`;
+}
+
+function encodeSecureStoreKeyPart(value: string): string {
+  let encoded = "";
+  for (const character of value) {
+    if (/^[A-Za-z0-9.-]$/.test(character)) {
+      encoded += character;
+      continue;
+    }
+
+    const codePoint = character.codePointAt(0);
+    if (codePoint === undefined) {
+      throw new Error("Could not encode storage key.");
+    }
+    encoded += `_${codePoint.toString(16)}`;
+  }
+  return encoded;
 }
 
 export async function getPlatformStorageItem(key: string): Promise<string | null> {

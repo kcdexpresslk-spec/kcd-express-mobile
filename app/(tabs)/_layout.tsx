@@ -51,17 +51,23 @@ export default function TabsLayout() {
         }}
       />
       <Tabs.Screen
+        name="choice"
+        options={{
+          title: "Choice",
+          tabBarLabel: () => null,
+          tabBarAccessibilityLabel: "Choice",
+          tabBarIcon: () => (
+            <View style={styles.choiceTabPill}>
+              <Ionicons name="cube-outline" size={16} color={COLORS.ink} />
+              <Text style={styles.choiceTabText}>Choice</Text>
+            </View>
+          ),
+        }}
+      />
+      <Tabs.Screen
         name="deals"
         options={{
-          title: "Deals",
-          tabBarLabel: "Deals",
-          tabBarIcon: ({ focused, color }) => (
-            <Ionicons
-              name={focused ? "pricetag" : "pricetag-outline"}
-              size={22}
-              color={color as string}
-            />
-          ),
+          href: null,
         }}
       />
       <Tabs.Screen
@@ -107,4 +113,15 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   shopPctText: { color: "#FFFFFF", fontSize: 8.5, fontWeight: "900" },
+  choiceTabPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 4,
+    width: 72,
+    height: 38,
+    borderRadius: 20,
+    backgroundColor: "#FFE58A",
+  },
+  choiceTabText: { color: COLORS.ink, fontSize: 9, fontWeight: "800" },
 });

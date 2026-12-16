@@ -53,6 +53,8 @@ export function ProductCard({
       ? product.review_count
       : null;
   const isSale = Boolean(originalPrice || discountPct || product.is_super_deal);
+  const specBadge =
+    typeof product.spec_badge === "string" ? product.spec_badge.trim() : "";
   const imageWrapAspectRatio = masonry
     ? naturalAspectRatio ?? aspectRatio
     : aspectRatio;
@@ -112,6 +114,13 @@ export function ProductCard({
               <Text style={styles.dealText}>SuperDeals</Text>
             </View>
           ) : null}
+          {specBadge ? (
+            <View style={styles.specBadge}>
+              <Text style={styles.specBadgeText} numberOfLines={1}>
+                {specBadge}
+              </Text>
+            </View>
+          ) : null}
           <Text style={styles.title} numberOfLines={masonry ? 3 : 1}>
             {getProductTitle(product)}
           </Text>
@@ -150,21 +159,12 @@ export function ProductCard({
 
         {hasFreeShipping(product) ? (
           <View style={styles.freeShipRow}>
-            <Ionicons name="car-outline" size={14} color={COLORS.commitmentGreen} />
+            <Ionicons name="car-outline" size={13} color={COLORS.commitmentGreen} />
             <Text style={styles.freeShipText} numberOfLines={1}>
               Free shipping
             </Text>
           </View>
         ) : null}
-
-        <View style={styles.voucherRow}>
-          <View style={styles.voucherIcon}>
-            <Text style={styles.voucherIconText}>%</Text>
-          </View>
-          <Text style={styles.voucherText} numberOfLines={1}>
-            Promotions may be available at checkout
-          </Text>
-        </View>
 
         <View style={styles.priceRow}>
           <Text style={styles.price}>{formatLkr(price)}</Text>
@@ -193,7 +193,7 @@ const styles = StyleSheet.create({
   imageWrap: {
     position: "relative",
     width: "100%",
-    backgroundColor: COLORS.surfaceMuted,
+    backgroundColor: COLORS.surface,
   },
   image: { width: "100%", height: "100%" },
   placeholder: { alignItems: "center", justifyContent: "center" },
@@ -249,6 +249,14 @@ const styles = StyleSheet.create({
     borderRadius: 4,
   },
   dealText: { fontSize: 9.5, fontWeight: "700", color: "#3730A3" },
+  specBadge: {
+    maxWidth: "100%",
+    backgroundColor: "#E8F1F5",
+    paddingHorizontal: 5,
+    paddingVertical: 1,
+    borderRadius: 4,
+  },
+  specBadgeText: { fontSize: 9, fontWeight: "700", color: "#334155" },
   title: {
     flexShrink: 1,
     fontSize: 12.5,
@@ -261,25 +269,17 @@ const styles = StyleSheet.create({
   sep: { fontSize: 10, color: COLORS.inkLight },
   starRow: { flexDirection: "row", alignItems: "center", gap: 1 },
   ratingText: { fontSize: 10.5, fontWeight: "600", color: COLORS.inkMuted, marginLeft: 2 },
-  freeShipRow: { flexDirection: "row", alignItems: "center", gap: 4 },
-  freeShipText: { fontSize: 10.5, fontWeight: "600", color: COLORS.commitmentGreen, flex: 1 },
-  voucherRow: {
+  freeShipRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
-    backgroundColor: COLORS.brandPinkBg,
-    borderRadius: 4,
-    paddingHorizontal: 4,
-    paddingVertical: 2,
     alignSelf: "flex-start",
+    backgroundColor: "#EAF7EF",
+    borderRadius: 4,
+    paddingHorizontal: 5,
+    paddingVertical: 2,
   },
-  voucherIcon: {
-    backgroundColor: COLORS.brandRed,
-    borderRadius: 3,
-    paddingHorizontal: 3,
-  },
-  voucherIconText: { color: "#FFFFFF", fontSize: 9, fontWeight: "900" },
-  voucherText: { fontSize: 10, color: COLORS.brandRedDark, fontWeight: "700" },
+  freeShipText: { fontSize: 10, fontWeight: "700", color: COLORS.commitmentGreen, flexShrink: 1 },
   priceRow: {
     flexDirection: "row",
     alignItems: "center",

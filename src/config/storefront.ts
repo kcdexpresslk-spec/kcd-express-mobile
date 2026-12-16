@@ -84,6 +84,37 @@ export function getProductTitle(product: StoreProduct): string {
   return String(product.name || product.title || "Untitled Product");
 }
 
+export function matchesProductSearch(product: StoreProduct, query: string): boolean {
+  const normalizedQuery = query.trim().toLowerCase();
+  if (!normalizedQuery) return true;
+
+  return [
+    getProductTitle(product),
+    String(product.category ?? ""),
+    String(product.description ?? ""),
+  ].some((value) => value.toLowerCase().includes(normalizedQuery));
+}
+
+export function getProductSearchSuggestions(
+  products: StoreProduct[],
+  query: string,
+  limit = 5
+): StoreProduct[] {
+  const normalizedQuery = query.trim().toLowerCase();
+  if (!normalizedQuery) return [];
+
+  return products
+    .map((product, index) => {
+      const title = getProductTitle(product).toLowerCase();
+      const rank = title.startsWith(normalizedQuery) ? 0 : title.includes(normalizedQuery) ? 1 : 2;
+      return { product, index, rank, matches: matchesProductSearch(product, normalizedQuery) };
+    })
+    .filter((entry) => entry.matches)
+    .sort((a, b) => a.rank - b.rank || a.index - b.index)
+    .slice(0, Math.max(0, Math.floor(limit)))
+    .map((entry) => entry.product);
+}
+
 export function getProductPrice(product: StoreProduct): number {
   const value = Number(product.price ?? 0);
   return Number.isFinite(value) ? value : 0;
@@ -109,6 +140,10 @@ export function getProductDiscountPercent(product: StoreProduct): number | null 
     return Math.round(((orig - price) / orig) * 100);
   }
   return null;
+}
+
+export function isProductOnDeal(product: StoreProduct): boolean {
+  return product.is_super_deal === true || getProductDiscountPercent(product) !== null;
 }
 
 export function getProductImage(product: StoreProduct): string | undefined {

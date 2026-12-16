@@ -99,6 +99,13 @@ interface ProductsResult {
 let cachedProductsResult: ProductsResult | null = null;
 let cachedProductsLimit = 0;
 let inflightProductsFetch: { limit: number; promise: Promise<ProductsResult> } | null = null;
+let productCacheGeneration = 0;
+
+export function clearStoreProductCache(): void {
+  productCacheGeneration += 1;
+  cachedProductsResult = null;
+  cachedProductsLimit = 0;
+}
 
 /**
  * Caches product requests for the session while allowing later screens to
@@ -120,14 +127,18 @@ export async function fetchStoreProducts(
   }
 
   const request = (async (): Promise<ProductsResult> => {
+    const cacheGeneration = productCacheGeneration;
     let catalogError = "No products are currently available.";
     try {
       const entity = getEntityClient<StoreProduct>(ENTITY_NAMES.Product);
       const list = await entity.list("-created_date", limit, 0);
       if (Array.isArray(list) && list.length > 0) {
-        cachedProductsResult = { products: list, isPreview: false };
-        cachedProductsLimit = limit;
-        return cachedProductsResult;
+        const result: ProductsResult = { products: list, isPreview: false };
+        if (cacheGeneration === productCacheGeneration) {
+          cachedProductsResult = result;
+          cachedProductsLimit = limit;
+        }
+        return result;
       }
       if (!Array.isArray(list)) {
         catalogError = "Unable to load the product catalog. Please try again.";
@@ -136,11 +147,14 @@ export async function fetchStoreProducts(
       console.warn("[Product catalog] Base44 request failed.", error);
       catalogError = "Unable to load the product catalog. Please try again.";
     }
-    cachedProductsResult = __DEV__
+    const result = __DEV__
       ? { products: PREVIEW_PRODUCTS, isPreview: true }
       : { products: [], isPreview: false, error: catalogError };
-    cachedProductsLimit = limit;
-    return cachedProductsResult;
+    if (cacheGeneration === productCacheGeneration) {
+      cachedProductsResult = result;
+      cachedProductsLimit = limit;
+    }
+    return result;
   });
 
   inflightProductsFetch = { limit, promise: request() };

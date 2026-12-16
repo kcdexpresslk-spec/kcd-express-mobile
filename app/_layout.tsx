@@ -37,6 +37,9 @@ export default function RootLayout() {
               <Stack.Screen name="password-recovery" options={{ presentation: "card" }} />
               <Stack.Screen name="security" options={{ presentation: "card" }} />
               <Stack.Screen name="notifications" options={{ presentation: "card" }} />
+              <Stack.Screen name="settings" options={{ presentation: "card" }} />
+              <Stack.Screen name="viewed" options={{ presentation: "card" }} />
+              <Stack.Screen name="app-suggestion" options={{ presentation: "card" }} />
               <Stack.Screen name="orders" options={{ presentation: "card" }} />
               <Stack.Screen name="wishlist" options={{ presentation: "card" }} />
               <Stack.Screen name="addresses" options={{ presentation: "card" }} />

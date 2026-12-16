@@ -75,7 +75,12 @@ export default function AccountScreen() {
                 <Pressable onPress={() => void refreshUser()} hitSlop={8}>
                   <Ionicons name="refresh-outline" size={20} color={COLORS.ink} />
                 </Pressable>
-                <Pressable onPress={() => router.push("/top-stores")} hitSlop={8}>
+                <Pressable
+                  onPress={() => router.push("/settings")}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel="Settings"
+                >
                   <Ionicons name="settings-outline" size={20} color={COLORS.ink} />
                 </Pressable>
               </View>

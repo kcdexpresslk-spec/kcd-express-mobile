@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   FlatList,
   Image,
+  Keyboard,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -18,15 +19,30 @@ import {
   getProductImage,
   getProductPrice,
   getProductTitle,
+  isProductOnDeal,
+  matchesProductSearch,
 } from "@/config/storefront";
 import { useCart } from "@/context/CartContext";
 import { fetchStoreProducts } from "@/lib/base44";
 import { COLORS } from "@/theme/tokens";
 import { useResponsiveLayout } from "@/hooks/useResponsiveLayout";
 import { ProductGridSkeleton } from "@/components/ProductGridSkeleton";
+import { ProductSearchSuggestions } from "@/components/ProductSearchSuggestions";
 
 const TOP_TABS = ["Choice Deals", "Health & Beauty", "Lifestyle", "Groceries"] as const;
 const SUB_PILLS = ["Top Deals", "Below Rs. 2,000", "New Arrivals"] as const;
+
+function matchesChoiceTab(product: StoreProduct, selectedTab: (typeof TOP_TABS)[number]): boolean {
+  if (selectedTab === "Choice Deals") return product.is_choice === true;
+  const category = String(product.category ?? "").toLowerCase();
+  if (selectedTab === "Health & Beauty") {
+    return category.includes("health") || category.includes("beauty");
+  }
+  if (selectedTab === "Lifestyle") {
+    return ["lifestyle", "home", "sport", "toy"].some((word) => category.includes(word));
+  }
+  return category.includes("grocer") || category.includes("food");
+}
 
 export default function ChoiceZoneScreen() {
   const router = useRouter();
@@ -41,6 +57,7 @@ export default function ChoiceZoneScreen() {
   const [selectedPill, setSelectedPill] = useState<(typeof SUB_PILLS)[number]>("Top Deals");
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [showSearchSuggestions, setShowSearchSuggestions] = useState(false);
 
   const loadProducts = useCallback(async () => {
     setLoading(true);
@@ -62,28 +79,15 @@ export default function ChoiceZoneScreen() {
   }, [loadProducts]);
 
   const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    const matchesTab = (product: StoreProduct) => {
-      if (selectedTab === "Choice Deals") return product.is_choice !== false;
-      const category = String(product.category ?? "").toLowerCase();
-      if (selectedTab === "Health & Beauty") {
-        return category.includes("health") || category.includes("beauty");
-      }
-      if (selectedTab === "Lifestyle") {
-        return ["lifestyle", "home", "sport", "toy"].some((word) => category.includes(word));
-      }
-      return category.includes("grocer") || category.includes("food");
-    };
     const matchesPill = (product: StoreProduct) => {
       if (selectedPill === "Below Rs. 2,000") return getProductPrice(product) <= 2000;
       if (selectedPill === "Top Deals") {
-        return Boolean(product.original_price || product.discount_percent || product.is_super_deal);
+        return isProductOnDeal(product);
       }
       return typeof product.created_date === "string" && Number.isFinite(Date.parse(product.created_date));
     };
     const matchingProducts = products.filter((p) => {
-      const title = getProductTitle(p).toLowerCase();
-      return (!q || title.includes(q)) && matchesTab(p);
+      return matchesProductSearch(p, search) && matchesChoiceTab(p, selectedTab);
     });
     const deals = matchingProducts.filter(matchesPill);
     const result =
@@ -95,6 +99,10 @@ export default function ChoiceZoneScreen() {
     }
     return result;
   }, [products, search, selectedTab, selectedPill]);
+  const searchableProducts = useMemo(
+    () => products.filter((product) => matchesChoiceTab(product, selectedTab)),
+    [products, selectedTab]
+  );
 
   return (
     <SafeAreaView style={styles.safe}>
@@ -110,11 +118,28 @@ export default function ChoiceZoneScreen() {
               placeholder="Search Choice..."
               placeholderTextColor={COLORS.inkSubtle}
               value={search}
-              onChangeText={setSearch}
+              onChangeText={(value) => {
+                setSearch(value);
+                setShowSearchSuggestions(Boolean(value.trim()));
+              }}
+              onFocus={() => setShowSearchSuggestions(Boolean(search.trim()))}
+              onSubmitEditing={() => {
+                Keyboard.dismiss();
+                setShowSearchSuggestions(false);
+              }}
+              returnKeyType="search"
             />
-            <View style={styles.yellowSearchBtn}>
+            <Pressable
+              style={styles.yellowSearchBtn}
+              onPress={() => {
+                Keyboard.dismiss();
+                setShowSearchSuggestions(false);
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Search Choice products"
+            >
               <Ionicons name="search" size={14} color={COLORS.ink} />
-            </View>
+            </Pressable>
           </View>
         </View>
 
@@ -151,6 +176,21 @@ export default function ChoiceZoneScreen() {
           </Pressable>
         </View>
       </View>
+
+      <ProductSearchSuggestions
+        products={searchableProducts}
+        query={search}
+        visible={showSearchSuggestions}
+        onSelectProduct={(product) => {
+          Keyboard.dismiss();
+          setShowSearchSuggestions(false);
+          router.push(`/product/${product.id}`);
+        }}
+        onSeeAll={() => {
+          Keyboard.dismiss();
+          setShowSearchSuggestions(false);
+        }}
+      />
 
       <View style={styles.whiteBody}>
         <ScrollView

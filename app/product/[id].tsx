@@ -1,20 +1,26 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  Alert,
   Animated,
+  Keyboard,
   Image,
   Modal,
   Pressable,
+  Share,
   ScrollView,
   type ScrollViewInstance,
   StyleSheet,
   Text,
+  TextInput,
   View,
   Platform,
 } from "react-native";
+import * as Linking from "expo-linking";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { ProductCard } from "@/components/ProductCard";
+import { ProductSearchSuggestions } from "@/components/ProductSearchSuggestions";
 import {
   StoreProduct,
   FREE_SHIPPING_THRESHOLD,
@@ -32,21 +38,27 @@ import { COLORS } from "@/theme/tokens";
 import { getGridItemWidth, useResponsiveLayout } from "@/hooks/useResponsiveLayout";
 import { useWishlist } from "@/context/WishlistContext";
 import { ProductGridSkeleton } from "@/components/ProductGridSkeleton";
+import { useAuth } from "@/context/AuthContext";
+import { recordRecentlyViewedProduct } from "@/lib/recentProducts";
 
 export default function ProductDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const { addToCart, itemCount, subtotal } = useCart();
+  const { user, loading: authLoading } = useAuth();
   const { isWishlisted, toggleWishlist } = useWishlist();
   const { width: screenWidth, height: screenHeight, isDesktop } = useResponsiveLayout();
 
   const [product, setProduct] = useState<StoreProduct | null>(null);
   const [related, setRelated] = useState<StoreProduct[]>([]);
+  const [searchCatalog, setSearchCatalog] = useState<StoreProduct[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeImageIdx, setActiveImageIdx] = useState(0);
   const [viewerVisible, setViewerVisible] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [cartToastVisible, setCartToastVisible] = useState(false);
+  const [productSearch, setProductSearch] = useState("");
+  const [showProductSuggestions, setShowProductSuggestions] = useState(false);
   const viewerScrollRef = useRef<ScrollViewInstance | null>(null);
   const toastOpacity = useRef(new Animated.Value(0)).current;
   const toastTranslateY = useRef(new Animated.Value(12)).current;
@@ -63,9 +75,11 @@ export default function ProductDetailScreen() {
     try {
       const [item, { products: list }] = await Promise.all([
         fetchStoreProductById(String(id)),
-        fetchStoreProducts(12),
+        fetchStoreProducts(60),
       ]);
       setProduct(item);
+      setProductSearch(item ? getProductTitle(item) : "");
+      setSearchCatalog(list);
       if (item?.variants?.[0]?.label) {
         setSelectedVariant(item.variants[0].label);
       }
@@ -83,6 +97,13 @@ export default function ProductDetailScreen() {
   useEffect(() => {
     void loadProduct();
   }, [loadProduct]);
+
+  useEffect(() => {
+    if (!product || authLoading) return;
+    void recordRecentlyViewedProduct(product.id, user?.id).catch((error: unknown) => {
+      console.error("[Recently viewed] Could not save product history.", error);
+    });
+  }, [product?.id, user?.id, authLoading]);
 
   useEffect(() => {
     if (!cartToastVisible) return;
@@ -145,6 +166,55 @@ export default function ProductDetailScreen() {
     }
   };
 
+  const searchProducts = () => {
+    const query = productSearch.trim();
+    Keyboard.dismiss();
+    setShowProductSuggestions(false);
+    router.push(
+      query
+        ? { pathname: "/(tabs)/shop", params: { search: query } }
+        : "/(tabs)/shop"
+    );
+  };
+
+  const shareProduct = useCallback(async () => {
+    if (!product) return;
+    const title = getProductTitle(product);
+    const url =
+      Platform.OS === "web" && typeof window !== "undefined"
+        ? `${window.location.origin}/product/${encodeURIComponent(product.id)}`
+        : Linking.createURL(`product/${encodeURIComponent(product.id)}`);
+
+    try {
+      if (Platform.OS === "web" && typeof window !== "undefined") {
+        if (typeof navigator.share === "function") {
+          await navigator.share({ title, text: title, url });
+        } else if (navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(url);
+          window.alert("Product link copied to clipboard.");
+        } else {
+          window.prompt("Copy this product link", url);
+        }
+        return;
+      }
+
+      await Share.share({
+        title,
+        message: `${title}\n${url}`,
+        url,
+      });
+    } catch (error: unknown) {
+      if (error instanceof Error && error.name === "AbortError") return;
+      console.error("[Product sharing] Could not share product.", error);
+      const message = "Could not share this product. Please try again.";
+      if (Platform.OS === "web" && typeof window !== "undefined") {
+        window.alert(message);
+      } else {
+        Alert.alert("Unable to share", message);
+      }
+    }
+  }, [product]);
+
   if (loading) {
     return (
       <SafeAreaView style={styles.safe}>
@@ -192,6 +262,21 @@ export default function ProductDetailScreen() {
   const price = getProductPrice(product);
   const originalPrice = getProductOriginalPrice(product);
   const discountPct = getProductDiscountPercent(product);
+  const productRating =
+    typeof product.rating === "number" &&
+    Number.isFinite(product.rating) &&
+    product.rating >= 0 &&
+    product.rating <= 5
+      ? product.rating
+      : null;
+  const soldCount =
+    typeof product.sold_count === "string"
+      ? product.sold_count.trim()
+      : typeof product.sold_count === "number" &&
+          Number.isFinite(product.sold_count) &&
+          product.sold_count >= 0
+        ? String(product.sold_count)
+        : "";
   const specEntries = product.specs ? Object.entries(product.specs) : [];
   const storeName =
     typeof product.store_name === "string" && product.store_name.trim().length > 0
@@ -211,20 +296,53 @@ export default function ProductDetailScreen() {
         <Pressable onPress={() => router.back()} hitSlop={8}>
           <Ionicons name="chevron-back" size={23} color={COLORS.ink} />
         </Pressable>
-        <Pressable style={styles.topSearchPill} onPress={() => router.push("/(tabs)/shop")}>
-          <Text style={styles.topSearchPlaceholder} numberOfLines={1}>
-            {getProductTitle(product)}
-          </Text>
-          <View style={styles.topSearchIcon}>
+        <View style={styles.topSearchPill}>
+          <TextInput
+            style={styles.topSearchPlaceholder}
+            value={productSearch}
+            onChangeText={(value) => {
+              setProductSearch(value);
+              setShowProductSuggestions(Boolean(value.trim()));
+            }}
+            onFocus={() => setShowProductSuggestions(Boolean(productSearch.trim()))}
+            placeholder="Search products..."
+            placeholderTextColor={COLORS.inkSubtle}
+            returnKeyType="search"
+            onSubmitEditing={searchProducts}
+            accessibilityLabel="Search products"
+          />
+          <Pressable
+            style={styles.topSearchIcon}
+            onPress={searchProducts}
+            accessibilityLabel="Submit product search"
+          >
             <Ionicons name="search" size={14} color="#FFFFFF" />
-          </View>
+          </Pressable>
+        </View>
+        <Pressable
+          onPress={() => void shareProduct()}
+          hitSlop={8}
+          accessibilityLabel="Share product"
+        >
+          <Ionicons name="share-social-outline" size={21} color={COLORS.ink} />
         </Pressable>
-        <Ionicons name="share-social-outline" size={21} color={COLORS.ink} />
         <Pressable style={styles.coinMini} onPress={() => router.push("/gems")}>
           <Ionicons name="diamond" size={13} color="#A855F7" />
           <Text style={styles.coinMiniText}>10</Text>
         </Pressable>
       </View>
+
+      <ProductSearchSuggestions
+        products={searchCatalog}
+        query={productSearch}
+        visible={showProductSuggestions}
+        onSelectProduct={(suggestedProduct) => {
+          Keyboard.dismiss();
+          setShowProductSuggestions(false);
+          router.push(`/product/${suggestedProduct.id}`);
+        }}
+        onSeeAll={searchProducts}
+      />
 
       <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.scrollContent}>
         <View style={styles.galleryWrap}>
@@ -307,12 +425,20 @@ export default function ProductDetailScreen() {
 
           <View style={styles.ratingRow}>
             {[1, 2, 3, 4, 5].map((star) => (
-              <Ionicons key={star} name="star" size={13} color={COLORS.ink} />
+              <Ionicons
+                key={star}
+                name={productRating !== null && star <= Math.round(productRating) ? "star" : "star-outline"}
+                size={13}
+                color={productRating !== null && star <= Math.round(productRating) ? "#F59E0B" : COLORS.inkLight}
+              />
             ))}
-            <Text style={styles.ratingValue}>
-              {typeof product.rating === "number" ? product.rating.toFixed(1) : "4.9"} |{" "}
-              {product.sold_count ?? "1,000+"} sold
-            </Text>
+            {productRating !== null || soldCount ? (
+              <Text style={styles.ratingValue}>
+                {productRating !== null ? productRating.toFixed(1) : ""}
+                {productRating !== null && soldCount ? " | " : ""}
+                {soldCount ? `${soldCount} sold` : ""}
+              </Text>
+            ) : null}
           </View>
 
           <View style={styles.choiceStrip}>
@@ -369,11 +495,16 @@ export default function ProductDetailScreen() {
             </View>
             <Ionicons name="chevron-forward" size={16} color={COLORS.inkLight} />
           </View>
-          <View style={styles.commitRow}>
+          <Pressable
+            style={styles.commitRow}
+            onPress={() => router.push("/legal/returns")}
+            accessibilityRole="button"
+            accessibilityLabel="Read the return and refund policy"
+          >
             <Ionicons name="refresh-outline" size={18} color={COLORS.commitmentGreen} />
             <Text style={[styles.commitBold, { flex: 1 }]}>Return & refund policy</Text>
             <Ionicons name="chevron-forward" size={16} color={COLORS.inkLight} />
-          </View>
+          </Pressable>
         </View>
 
         <View style={styles.sectionCard}>
@@ -383,13 +514,20 @@ export default function ProductDetailScreen() {
           </View>
           <View style={styles.reviewScoreRow}>
             <Text style={styles.reviewScoreBig}>
-              {typeof product.rating === "number" ? product.rating.toFixed(1) : "4.9"}
+              {productRating !== null ? productRating.toFixed(1) : "—"}
             </Text>
             {[1, 2, 3, 4, 5].map((star) => (
-              <Ionicons key={star} name="star" size={14} color={COLORS.ink} />
+              <Ionicons
+                key={star}
+                name={productRating !== null && star <= Math.round(productRating) ? "star" : "star-outline"}
+                size={14}
+                color={productRating !== null && star <= Math.round(productRating) ? "#F59E0B" : COLORS.inkLight}
+              />
             ))}
             <Text style={styles.ratingCountText}>
-              {product.review_count ?? 330} ratings
+              {typeof product.review_count === "number" && product.review_count > 0
+                ? `${product.review_count} ratings`
+                : "No ratings yet"}
             </Text>
           </View>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.reviewChipRow}>

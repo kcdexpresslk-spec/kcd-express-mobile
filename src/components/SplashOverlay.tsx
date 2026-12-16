@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Animated, StyleSheet } from "react-native";
+import { Animated, Platform, StyleSheet } from "react-native";
 import { KExpressLogo } from "@/components/KExpressLogo";
 import { COLORS } from "@/theme/tokens";
 
@@ -12,7 +12,7 @@ export function SplashOverlay() {
       Animated.timing(opacity, {
         toValue: 0,
         duration: 380,
-        useNativeDriver: true,
+        useNativeDriver: Platform.OS !== "web",
       }).start(() => setVisible(false));
     }, 1100);
 

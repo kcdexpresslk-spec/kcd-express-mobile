@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   FlatList,
   Image,
+  Keyboard,
   Pressable,
   StyleSheet,
   Text,
@@ -18,9 +19,11 @@ import {
   getProductImage,
   getProductPrice,
   getProductTitle,
+  matchesProductSearch,
 } from "@/config/storefront";
 import { fetchStoreProducts } from "@/lib/base44";
 import { COLORS } from "@/theme/tokens";
+import { ProductSearchSuggestions } from "@/components/ProductSearchSuggestions";
 
 export default function GemsScreen() {
   const router = useRouter();
@@ -29,6 +32,7 @@ export default function GemsScreen() {
   const [search, setSearch] = useState("");
   const [products, setProducts] = useState<StoreProduct[]>([]);
   const [loading, setLoading] = useState(true);
+  const [showSearchSuggestions, setShowSearchSuggestions] = useState(false);
 
   const loadItems = useCallback(async () => {
     setLoading(true);
@@ -44,11 +48,12 @@ export default function GemsScreen() {
     void loadItems();
   }, [loadItems]);
 
-  const filtered = products.filter((p) => {
-    const matchesSearch = getProductTitle(p)
-      .toLowerCase()
-      .includes(search.trim().toLowerCase());
-    if (!matchesSearch) return false;
+  const searchableProducts =
+    activeTab === "off50"
+      ? products.filter((product) => Boolean(product.discount_percent && product.discount_percent >= 20))
+      : products;
+  const filtered = searchableProducts.filter((p) => {
+    if (!matchesProductSearch(p, search)) return false;
     if (activeTab === "off50") {
       return Boolean(p.discount_percent && p.discount_percent >= 20);
     }
@@ -68,13 +73,46 @@ export default function GemsScreen() {
             placeholder="Search Gems deals..."
             placeholderTextColor={COLORS.inkSubtle}
             value={search}
-            onChangeText={setSearch}
+            onChangeText={(value) => {
+              setSearch(value);
+              setShowSearchSuggestions(Boolean(value.trim()));
+            }}
+            onFocus={() => setShowSearchSuggestions(Boolean(search.trim()))}
+            onSubmitEditing={() => {
+              Keyboard.dismiss();
+              setShowSearchSuggestions(false);
+            }}
+            returnKeyType="search"
           />
-          <View style={styles.searchPinkBtn}>
+          <Pressable
+            style={styles.searchPinkBtn}
+            onPress={() => {
+              Keyboard.dismiss();
+              setShowSearchSuggestions(false);
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Search Gems deals"
+          >
             <Ionicons name="search" size={14} color="#FFFFFF" />
-          </View>
+          </Pressable>
         </View>
       </View>
+
+      <ProductSearchSuggestions
+        products={searchableProducts}
+        query={search}
+        visible={showSearchSuggestions}
+        onSelectProduct={(product) => {
+          Keyboard.dismiss();
+          setShowSearchSuggestions(false);
+          router.push(`/product/${product.id}`);
+        }}
+        onSeeAll={() => {
+          Keyboard.dismiss();
+          setShowSearchSuggestions(false);
+          router.push({ pathname: "/(tabs)/shop", params: { search: search.trim() } });
+        }}
+      />
 
       <FlatList
         data={filtered}
@@ -147,8 +185,13 @@ export default function GemsScreen() {
                 return (
                   <Pressable
                     key={t.id}
-                    disabled={t.id === "viewed"}
-                    onPress={() => setActiveTab(t.id)}
+                    onPress={() => {
+                      if (t.id === "viewed") {
+                        router.push("/viewed");
+                        return;
+                      }
+                      setActiveTab(t.id);
+                    }}
                   >
                     <Text style={[styles.tabText, active && styles.tabTextActive]}>{t.label}</Text>
                   </Pressable>
