@@ -54,6 +54,8 @@ export default function LoginScreen() {
       if (res?.access_token) {
         await signInWithToken(res.access_token);
         router.back();
+      } else {
+        setLocalError("Sign in succeeded without a session token. Please try again.");
       }
     } catch (err: unknown) {
       const message =

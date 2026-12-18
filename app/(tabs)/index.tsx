@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Image,
   Keyboard,
@@ -62,6 +62,8 @@ export default function HomeScreen() {
   const [isScrolled, setIsScrolled] = useState(false);
   const [feedContainerWidth, setFeedContainerWidth] = useState(0);
   const [showShopNow, setShowShopNow] = useState(true);
+  const [fabVisible, setFabVisible] = useState(true);
+  const fabTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const loadProducts = useCallback(async (forceRefresh = false) => {
     try {
@@ -76,6 +78,14 @@ export default function HomeScreen() {
   useEffect(() => {
     void loadProducts(false);
   }, [loadProducts]);
+
+  useEffect(() => {
+    return () => {
+      if (fabTimer.current !== null) {
+        clearTimeout(fabTimer.current);
+      }
+    };
+  }, []);
 
   const bundleItem = products[0];
   const bundleSoldCount =
@@ -131,10 +141,15 @@ export default function HomeScreen() {
 
   const handleScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const y = e.nativeEvent.contentOffset.y;
-    const next = y > 320;
+    const next = y > 620;
     if (next !== isScrolled) {
       setIsScrolled(next);
     }
+    setFabVisible(false);
+    if (fabTimer.current !== null) {
+      clearTimeout(fabTimer.current);
+    }
+    fabTimer.current = setTimeout(() => setFabVisible(true), 600);
   };
 
   return (
@@ -464,8 +479,6 @@ export default function HomeScreen() {
                       <ProductCard
                         key={item.id}
                         product={item}
-                        aspectRatio={1.1}
-                        masonry
                         containerStyle={{ width: "100%" }}
                         onPress={() => router.push(`/product/${item.id}`)}
                       />
@@ -482,7 +495,6 @@ export default function HomeScreen() {
                 <ProductCard
                   key={item.id}
                   product={item}
-                  aspectRatio={isDesktop ? 1.08 : 1.1}
                   containerStyle={{
                     width: feedItemWidth,
                     maxWidth: feedItemWidth,
@@ -497,7 +509,7 @@ export default function HomeScreen() {
         )}
       </ScrollView>
 
-      {isMobile && showShopNow ? (
+      {isMobile && showShopNow && fabVisible ? (
         <View style={styles.shopNow}>
           <Pressable
             style={styles.shopNowClose}
@@ -513,7 +525,7 @@ export default function HomeScreen() {
             accessibilityRole="button"
             accessibilityLabel="Shop now"
           >
-            <Text style={styles.shopNowText}>SHOP{"\n"}NOW</Text>
+            <Ionicons name="bag-outline" size={24} color="#FFFFFF" />
           </Pressable>
         </View>
       ) : null}
@@ -588,6 +600,7 @@ const styles = StyleSheet.create({
   },
   compactCatStrip: {
     paddingHorizontal: 14,
+    paddingRight: 60,
     gap: 18,
     borderBottomWidth: 1,
     borderBottomColor: COLORS.surfaceMuted,
@@ -705,7 +718,7 @@ const styles = StyleSheet.create({
   dualSold: { fontSize: 11.5, color: COLORS.inkSubtle, textAlign: "center" },
   dualMetaRow: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4 },
   dualRatingRow: { flexDirection: "row", alignItems: "center", gap: 2 },
-  catStrip: { gap: 18, paddingHorizontal: 14, paddingTop: 2 },
+  catStrip: { gap: 18, paddingHorizontal: 14, paddingRight: 60, paddingTop: 2 },
   catItem: {
     alignItems: "center",
     gap: 6,
@@ -723,39 +736,30 @@ const styles = StyleSheet.create({
   catIndicatorActive: { backgroundColor: COLORS.ink },
   shopNow: {
     position: "absolute",
-    right: 0,
-    bottom: 118,
-    alignItems: "flex-end",
+    right: 12,
+    bottom: 104,
     zIndex: 15,
   },
   shopNowClose: {
+    position: "absolute",
+    top: -8,
+    left: -8,
+    zIndex: 2,
     width: 24,
     height: 24,
     borderRadius: 12,
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: "rgba(80, 80, 80, 0.72)",
-    marginRight: 6,
-    marginBottom: 4,
   },
   shopNowButton: {
-    minWidth: 64,
-    minHeight: 64,
+    width: 52,
+    height: 52,
+    borderRadius: 26,
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: "#3D9BEA",
-    borderTopLeftRadius: 8,
-    borderBottomLeftRadius: 8,
-    paddingHorizontal: 9,
-    paddingVertical: 8,
     elevation: 4,
-  },
-  shopNowText: {
-    color: "#FFFFFF",
-    fontSize: 13,
-    lineHeight: 15,
-    fontWeight: "900",
-    textAlign: "center",
   },
   feedGrid: {
     flexDirection: "row",

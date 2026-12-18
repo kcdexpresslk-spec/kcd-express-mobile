@@ -8,19 +8,28 @@
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.kcdexpress.mobile"
+      "bundleIdentifier": "com.kcdexpress.mobile",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      },
+      "runtimeVersion": {
+        "policy": "appVersion"
+      }
     },
     "android": {
       "package": "com.kcdexpress.mobile",
       "adaptiveIcon": {
         "backgroundColor": "#0F172A"
-      }
+      },
+      "runtimeVersion": "1.0.0"
     },
     "plugins": [
       "expo-router",
       "expo-secure-store",
       "expo-web-browser",
-      "expo-status-bar"
+      "expo-status-bar",
+      "@clerk/expo",
+      "expo-observe"
     ],
     "experiments": {
       "typedRoutes": false
@@ -35,6 +44,9 @@
         "projectId": "65c287fc-7437-415a-bd16-9240b274b270"
       }
     },
-    "owner": "kcdhtfg"
+    "owner": "kcdhtfg",
+    "updates": {
+      "url": "https://u.expo.dev/65c287fc-7437-415a-bd16-9240b274b270"
+    }
   }
 }

@@ -26,11 +26,14 @@
 
 - Keep bottom navigation and fixed purchase actions above the device safe areas.
 - Keep the same side category rail and two-column catalog on iOS and Android phones; narrow the rail on compact screens.
+- Preserve 60 px of trailing scroll space in both expanded and compact home category strips.
 - Keep Shop category and deal filters icon-labeled, comfortably tappable, and horizontally scrollable on narrow screens.
 - Keep catalog sort controls visible and tappable on compact screens; show free-shipping eligibility inside each matching product card.
 - Show product search suggestions while typing, matched against product names, descriptions and categories.
 - Use two independently flowing masonry columns for the phone home feed; align the first items at the top and let later cards follow their own image and content heights.
 - Keep product card widths derived from the available content width.
+- Show product titles on up to two lines with reserved space, and display rating stars or a "No reviews yet" fallback on every product card.
+- Provide a compact add-to-cart button on product cards that adds one item without opening the product.
 - Show animated product-card placeholders while catalog or product data is loading, then replace them with real content.
 - Product galleries support swipe paging and a full-screen image viewer; cart additions show a brief confirmation.
 - Keep checkout steps, address details, payment choices and the final action usable on short screens without horizontal overflow.
@@ -98,6 +101,7 @@ Desktop can retain the same information architecture through a header and accoun
 - Product gallery
 - Image/video viewer
 - Title and seller
+- Keep the store icon and "Visit store" action on one row, with the store name shrinking to fit.
 - Rating and review summary
 - Variant selector
 - SKU and stock state

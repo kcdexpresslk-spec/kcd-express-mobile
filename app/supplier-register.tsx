@@ -104,6 +104,15 @@ export default function SupplierRegisterScreen() {
       Alert.alert("Missing Details", "Please fill in Store Name, Owner Name, Email, and Phone.");
       return;
     }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      Alert.alert("Invalid Email", "Please enter a valid business email address.");
+      return;
+    }
+    if (!user) {
+      Alert.alert("Sign In Required", "Please sign in before registering as a supplier.");
+      router.push("/login");
+      return;
+    }
 
     setSubmitting(true);
     try {
@@ -138,21 +147,31 @@ export default function SupplierRegisterScreen() {
         console.error("[Supplier registration] Could not submit profile to Base44.", error);
       }
 
-      await saveLocalSupplier(profile);
-      setSupplier(profile);
-      setMode(profile.status === "active" ? "add_product" : "register");
-      Alert.alert(
-        profile.status === "active" ? "Supplier Registered" : "Registration Pending",
-        profile.status === "active"
-          ? `Welcome ${profile.store_name}!`
-          : "Your profile is saved. Product publishing will be available after supplier approval."
-      );
+      try {
+        await saveLocalSupplier(profile);
+        setSupplier(profile);
+        setMode(profile.status === "active" ? "add_product" : "register");
+        Alert.alert(
+          profile.status === "active" ? "Supplier Registered" : "Registration Pending",
+          profile.status === "active"
+            ? `Welcome ${profile.store_name}!`
+            : "Your profile is saved. Product publishing will be available after supplier approval."
+        );
+      } catch (error) {
+        console.error("[Supplier storage] Could not save supplier profile.", error);
+        Alert.alert("Save Failed", "The supplier profile could not be saved on this device.");
+      }
     } finally {
       setSubmitting(false);
     }
   };
 
   const handleAddProduct = async () => {
+    if (!user) {
+      Alert.alert("Sign In Required", "Please sign in before publishing products.");
+      router.push("/login");
+      return;
+    }
     if (supplier?.status !== "active") {
       Alert.alert("Approval Required", "Wait for supplier approval before publishing products.");
       return;
@@ -171,6 +190,9 @@ export default function SupplierRegisterScreen() {
     try {
       const origNum = Number(prodOrigPrice);
       const productEntity = getEntityClient<Record<string, unknown>>(ENTITY_NAMES.Product);
+      if (!productEntity) {
+        throw new Error("The product catalog is unavailable. Check Base44 entity permissions.");
+      }
       await productEntity.create({
         name: prodName.trim(),
         title: prodName.trim(),

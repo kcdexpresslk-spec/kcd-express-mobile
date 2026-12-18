@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React from "react";
 import { Image, Pressable, StyleProp, StyleSheet, Text, View, ViewStyle } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import {
@@ -11,14 +11,13 @@ import {
   getProductTitle,
   hasFreeShipping,
 } from "@/config/storefront";
+import { useCart } from "@/context/CartContext";
 import { COLORS } from "@/theme/tokens";
 
 interface ProductCardProps {
   product: StoreProduct;
   onPress: () => void;
   countdownLabel?: string;
-  aspectRatio?: number;
-  masonry?: boolean;
   containerStyle?: StyleProp<ViewStyle>;
 }
 
@@ -26,11 +25,9 @@ export function ProductCard({
   product,
   onPress,
   countdownLabel,
-  aspectRatio = 1,
-  masonry = false,
   containerStyle,
 }: ProductCardProps) {
-  const [naturalAspectRatio, setNaturalAspectRatio] = useState<number | null>(null);
+  const { addToCart } = useCart();
   const imageUrl = getProductImage(product);
   const price = getProductPrice(product);
   const originalPrice = getProductOriginalPrice(product);
@@ -55,27 +52,14 @@ export function ProductCard({
   const isSale = Boolean(originalPrice || discountPct || product.is_super_deal);
   const specBadge =
     typeof product.spec_badge === "string" ? product.spec_badge.trim() : "";
-  const imageWrapAspectRatio = masonry
-    ? naturalAspectRatio ?? aspectRatio
-    : aspectRatio;
-
   return (
     <Pressable style={[styles.card, containerStyle]} onPress={onPress}>
-      <View style={[styles.imageWrap, { aspectRatio: imageWrapAspectRatio }]}>
+      <View style={styles.imageWrap}>
         {imageUrl ? (
           <Image
             source={{ uri: imageUrl }}
             style={styles.image}
             resizeMode="contain"
-            onLoad={(event) => {
-              if (!masonry) return;
-              const source = event.nativeEvent.source;
-              if (!source) return;
-              const { width, height } = source;
-              if (width <= 0 || height <= 0) return;
-              const ratio = Math.min(1.3, Math.max(0.72, width / height));
-              setNaturalAspectRatio((current) => (current === ratio ? current : ratio));
-            }}
           />
         ) : (
           <View style={[styles.image, styles.placeholder]}>
@@ -121,41 +105,33 @@ export function ProductCard({
               </Text>
             </View>
           ) : null}
-          <Text style={styles.title} numberOfLines={masonry ? 3 : 1}>
+          <Text style={styles.title} numberOfLines={2}>
             {getProductTitle(product)}
           </Text>
         </View>
 
-        {soldLabel || rating || reviewCount ? (
-          <View style={styles.metaRow}>
-            {soldLabel ? <Text style={styles.soldText}>{soldLabel}</Text> : null}
-            {soldLabel && (rating || reviewCount) ? (
-              <Text style={styles.sep}>|</Text>
-            ) : null}
-            {rating || reviewCount ? (
-              <View style={styles.starRow}>
-                {rating ? (
-                  <>
-                    {[1, 2, 3, 4, 5].map((star) => (
-                      <Ionicons
-                        key={star}
-                        name={star <= Math.round(Number(rating)) ? "star" : "star-outline"}
-                        size={9.5}
-                        color={star <= Math.round(Number(rating)) ? "#F59E0B" : COLORS.inkLight}
-                      />
-                    ))}
-                    <Text style={styles.ratingText}>{rating}</Text>
-                  </>
-                ) : null}
-                {reviewCount ? (
-                  <Text style={styles.ratingText}>
-                    {rating ? `(${reviewCount})` : `${reviewCount} reviews`}
-                  </Text>
-                ) : null}
-              </View>
-            ) : null}
-          </View>
-        ) : null}
+        <View style={styles.metaRow}>
+          {soldLabel ? <Text style={styles.soldText}>{soldLabel}</Text> : null}
+          {soldLabel && rating ? <Text style={styles.sep}>|</Text> : null}
+          {rating ? (
+            <View style={styles.starRow}>
+              {[1, 2, 3, 4, 5].map((star) => (
+                <Ionicons
+                  key={star}
+                  name={star <= Math.round(Number(rating)) ? "star" : "star-outline"}
+                  size={9.5}
+                  color={star <= Math.round(Number(rating)) ? "#F59E0B" : COLORS.inkLight}
+                />
+              ))}
+              <Text style={styles.ratingText}>{rating}</Text>
+              {reviewCount ? (
+                <Text style={styles.ratingText}>({reviewCount})</Text>
+              ) : null}
+            </View>
+          ) : (
+            <Text style={styles.noReviews}>No reviews yet</Text>
+          )}
+        </View>
 
         {hasFreeShipping(product) ? (
           <View style={styles.freeShipRow}>
@@ -175,6 +151,17 @@ export function ProductCard({
               </Text>
             </View>
           ) : null}
+          <Pressable
+            style={styles.addBtn}
+            onPress={(event) => {
+              event.stopPropagation();
+              addToCart(product);
+            }}
+            accessibilityRole="button"
+            accessibilityLabel={`Add ${getProductTitle(product)} to cart`}
+          >
+            <Text style={styles.addBtnText}>+</Text>
+          </Pressable>
         </View>
       </View>
     </Pressable>
@@ -193,7 +180,10 @@ const styles = StyleSheet.create({
   imageWrap: {
     position: "relative",
     width: "100%",
-    backgroundColor: COLORS.surface,
+    aspectRatio: 1,
+    backgroundColor: "#F7F7F8",
+    alignItems: "center",
+    justifyContent: "center",
   },
   image: { width: "100%", height: "100%" },
   placeholder: { alignItems: "center", justifyContent: "center" },
@@ -259,6 +249,7 @@ const styles = StyleSheet.create({
   specBadgeText: { fontSize: 9, fontWeight: "700", color: "#334155" },
   title: {
     flexShrink: 1,
+    minHeight: 38,
     fontSize: 12.5,
     lineHeight: 16,
     color: COLORS.ink,
@@ -266,6 +257,7 @@ const styles = StyleSheet.create({
   },
   metaRow: { flexDirection: "row", alignItems: "center", gap: 4, flexWrap: "wrap" },
   soldText: { fontSize: 10.5, color: COLORS.inkSubtle },
+  noReviews: { color: "#9CA3AF", fontSize: 12 },
   sep: { fontSize: 10, color: COLORS.inkLight },
   starRow: { flexDirection: "row", alignItems: "center", gap: 1 },
   ratingText: { fontSize: 10.5, fontWeight: "600", color: COLORS.inkMuted, marginLeft: 2 },
@@ -288,6 +280,17 @@ const styles = StyleSheet.create({
     gap: 5,
   },
   price: { fontSize: 15, fontWeight: "900", color: COLORS.ink },
+  addBtn: {
+    backgroundColor: "#F0283C",
+    minWidth: 30,
+    height: 30,
+    borderRadius: 15,
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+    marginLeft: "auto",
+  },
+  addBtnText: { color: "#FFFFFF", fontWeight: "900", fontSize: 18, lineHeight: 20 },
   discPill: {
     backgroundColor: COLORS.brandPinkBg,
     paddingHorizontal: 5,

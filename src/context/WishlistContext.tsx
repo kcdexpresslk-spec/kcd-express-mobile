@@ -34,7 +34,6 @@ export function WishlistProvider({ children }: { children: React.ReactNode }) {
     setItems([]);
     wishlistChangedBeforeHydration.current = false;
     const hydrate = async () => {
-      let storageReadSucceeded = false;
       try {
         let saved = await getPlatformStorageItem(storageKey);
         if (!active) return;
@@ -63,11 +62,10 @@ export function WishlistProvider({ children }: { children: React.ReactNode }) {
           }
         }
         hydratedStorageKey.current = storageKey;
-        storageReadSucceeded = true;
       } catch (error) {
         console.error("[Wishlist storage] Could not load saved wishlist.", error);
       } finally {
-        if (active && storageReadSucceeded) setStorageReady(true);
+        if (active) setStorageReady(true);
       }
     };
     void hydrate();

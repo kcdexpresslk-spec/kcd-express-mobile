@@ -153,7 +153,6 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     let active = true;
 
     const hydrate = async () => {
-      let storageReadSucceeded = false;
       setStorageReady(false);
       cartChangedBeforeHydration.current = false;
       addressChangedBeforeHydration.current = false;
@@ -181,7 +180,6 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
             await removePlatformStorageItem(SHIPPING_ADDRESS_STORAGE_KEY);
           }
         }
-        storageReadSucceeded = true;
         if (!active) return;
 
         if (savedItems) {
@@ -219,7 +217,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       } catch (error) {
         console.error("[Cart storage] Could not load saved cart or address.", error);
       } finally {
-        if (active && storageReadSucceeded) setStorageReady(true);
+        if (active) setStorageReady(true);
       }
     };
 

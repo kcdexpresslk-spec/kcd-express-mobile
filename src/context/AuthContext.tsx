@@ -25,9 +25,13 @@ const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
 function extractTokenFromUrl(url: string): string | null {
   const parsed = Linking.parse(url);
+  const firstParam = (value: string | string[] | undefined): string | null => {
+    if (Array.isArray(value)) return value[0] ?? null;
+    return typeof value === "string" && value.trim() ? value : null;
+  };
   const queryToken =
-    (parsed.queryParams?.access_token as string | undefined) ||
-    (parsed.queryParams?.token as string | undefined);
+    firstParam(parsed.queryParams?.access_token) ||
+    firstParam(parsed.queryParams?.token);
   if (queryToken) {
     return queryToken;
   }

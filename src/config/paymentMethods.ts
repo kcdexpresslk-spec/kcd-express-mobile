@@ -1,32 +1,15 @@
-export const PAYMENT_METHODS = [
-  {
-    id: "Credit/Debit Card",
-    label: "Credit/Debit Card",
-    icon: "card-outline",
-    badges: true,
-    available: false,
-  },
-  {
-    id: "PayPal",
-    label: "PayPal",
-    icon: "logo-paypal",
-    badges: false,
-    available: false,
-  },
-  {
-    id: "Apple Pay",
-    label: "Apple Pay",
-    icon: "logo-apple",
-    badges: false,
-    available: false,
-  },
-  {
-    id: "Cash on Delivery",
-    label: "Cash on Delivery",
-    icon: "cash-outline",
-    badges: false,
-    available: true,
-  },
-] as const;
+import { Ionicons } from "@expo/vector-icons";
 
-export type PaymentMethodId = (typeof PAYMENT_METHODS)[number]["id"];
+export type PayMethod = {
+  id: string;
+  label: string;
+  sub?: string;
+  icon: keyof typeof Ionicons.glyphMap;
+};
+
+// Later: load this list from the Admin Dashboard (Base44)
+export const PAYMENT_METHODS: PayMethod[] = [
+  { id: "cod", label: "Cash on delivery", sub: "Pay when you receive", icon: "cash-outline" },
+  { id: "bank", label: "Bank transfer", sub: "Upload the slip after paying", icon: "business-outline" },
+  { id: "ewallet", label: "E-wallet (eZ Cash / mCash / FriMi)", icon: "phone-portrait-outline" },
+];

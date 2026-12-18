@@ -1,5 +1,5 @@
 export const BASE44_APP_ID = "6b1e8ef17876abdc843cf554";
-export const BASE44_WEB_URL = "https://kcd-express.base44.app";
+export const BASE44_WEB_URL = "https://kcd-express-mobile.base44.app";
 export const BASE44_SERVER_URL = "https://base44.app";
 export const FREE_SHIPPING_THRESHOLD = 3780;
 export const STANDARD_SHIPPING_FEE = 373.84;
