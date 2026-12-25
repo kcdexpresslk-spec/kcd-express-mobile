@@ -16,13 +16,13 @@ import { COLORS } from "@/theme/tokens";
 export default function PaymentMethodsScreen() {
   const { total } = useLocalSearchParams<{ total?: string }>();
   const router = useRouter();
-  const [selected, setSelected] = useState<PaymentMethodId>("Cash on Delivery");
+  const [selected, setSelected] = useState<PaymentMethodId>("cod");
 
   const parsed = Number(total);
   const amount = Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
 
   const handleContinue = () => {
-    if (selected !== "Cash on Delivery") return;
+    if (selected !== "cod") return;
     router.back();
   };
 
@@ -107,7 +107,7 @@ export default function PaymentMethodsScreen() {
         </Text>
         <Pressable
           style={styles.payBtn}
-          disabled={selected !== "Cash on Delivery"}
+          disabled={selected !== "cod"}
           onPress={handleContinue}
         >
           <Text style={styles.payBtnText}>Continue</Text>

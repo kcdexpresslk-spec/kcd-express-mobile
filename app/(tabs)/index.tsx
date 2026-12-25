@@ -164,7 +164,7 @@ export default function HomeScreen() {
             <View style={styles.headerIcons}>
               <Pressable style={styles.coinPill} onPress={() => router.push("/gems")}>
                 <Ionicons name="compass" size={16} color="#D97706" />
-                <Text style={styles.coinLabel}>Rewards</Text>
+                <Text style={styles.coinLabel}>10 to claim ›</Text>
               </Pressable>
               <Pressable
                 style={styles.bellBtn}

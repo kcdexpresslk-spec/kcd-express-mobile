@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  Alert,
   FlatList,
   Keyboard,
   Pressable,
   RefreshControl,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -39,6 +41,8 @@ export default function DealsScreen() {
   const [products, setProducts] = useState<StoreProduct[]>([]);
   const [search, setSearch] = useState("");
   const [activeTab, setActiveTab] = useState<"flash" | "gift">("flash");
+  const [voucherTab, setVoucherTab] = useState<"sitewide" | "bank" | "koko">("sitewide");
+  const [collectedIds, setCollectedIds] = useState<string[]>([]);
   const [secondsLeft, setSecondsLeft] = useState(15 * 3600 + 5 * 60 + 47);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -138,8 +142,67 @@ export default function DealsScreen() {
       />
 
       <View style={styles.heroBanner}>
-        <Text style={styles.superTitle}>SuperDeals</Text>
-        <Text style={styles.upToText}>UP TO 80% OFF</Text>
+        <Text style={styles.superTitle}>KCD HOT DEAL · YEAR END SALE</Text>
+        <Text style={styles.upToText}>UP TO 90% OFF</Text>
+        <Text style={styles.heroSub}>Free Delivery · Voucher Max Deals</Text>
+      </View>
+
+      <View style={styles.voucherSection}>
+        <Text style={styles.voucherHeading}>SAVE MORE WITH VOUCHERS</Text>
+        <View style={styles.voucherTabs}>
+          {[
+            { id: "sitewide" as const, label: "Sitewide Vouchers" },
+            { id: "bank" as const, label: "Bank Vouchers" },
+            { id: "koko" as const, label: "KOKO Vouchers" },
+          ].map((vt) => (
+            <Pressable
+              key={vt.id}
+              style={[styles.vTab, voucherTab === vt.id && styles.vTabActive]}
+              onPress={() => setVoucherTab(vt.id)}
+            >
+              <Text style={[styles.vTabText, voucherTab === vt.id && styles.vTabTextActive]}>
+                {vt.label}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.voucherStrip}
+        >
+          {[
+            { id: `${voucherTab}-1`, off: "Rs.1,500", title: "Flat Rs. 1,500 Off", min: "Min. Spend Rs. 15,000" },
+            { id: `${voucherTab}-2`, off: "Rs.500", title: "Flat Rs. 500 Off", min: "Min. Spend Rs. 5,000" },
+            { id: `${voucherTab}-3`, off: "Rs.300", title: "Welcome Rs. 300 Off", min: "Min. Spend Rs. 1,500" },
+          ].map((v) => {
+            const collected = collectedIds.includes(v.id);
+            return (
+              <View key={v.id} style={styles.voucherCard}>
+                <View>
+                  <Text style={styles.vOff}>{v.off}</Text>
+                  <Text style={styles.vMin}>{v.min}</Text>
+                </View>
+                <View style={{ flex: 1, justifyContent: "space-between" }}>
+                  <Text style={styles.vTitle}>{v.title}</Text>
+                  <Pressable
+                    style={[styles.vCollectBtn, collected && styles.vCollectedBtn]}
+                    onPress={() => {
+                      if (!collected) {
+                        setCollectedIds((prev) => [...prev, v.id]);
+                        Alert.alert("Voucher Collected", `${v.title} added to your account!`);
+                      }
+                    }}
+                  >
+                    <Text style={styles.vCollectText}>
+                      {collected ? "Collected ✓" : "Collect"}
+                    </Text>
+                  </Pressable>
+                </View>
+              </View>
+            );
+          })}
+        </ScrollView>
       </View>
 
       <View style={styles.segmentRow}>
@@ -237,16 +300,70 @@ const styles = StyleSheet.create({
   heroBanner: {
     paddingHorizontal: 16,
     paddingVertical: 10,
-    backgroundColor: "#FFF5F7",
+    backgroundColor: "#EA580C",
     alignItems: "center",
   },
-  superTitle: { fontSize: 14, fontWeight: "800", color: COLORS.brandRed },
+  superTitle: { fontSize: 12.5, fontWeight: "800", color: "#FEF08A" },
   upToText: {
-    fontSize: 28,
+    fontSize: 26,
     fontWeight: "900",
-    color: COLORS.ink,
-    letterSpacing: -0.8,
+    color: "#FFFFFF",
+    letterSpacing: -0.6,
   },
+  heroSub: { fontSize: 11.5, fontWeight: "700", color: "#FFEDD5", marginTop: 2 },
+  voucherSection: {
+    backgroundColor: "#FFF7ED",
+    paddingVertical: 10,
+    gap: 8,
+  },
+  voucherHeading: {
+    fontSize: 13.5,
+    fontWeight: "900",
+    color: "#C2410C",
+    textAlign: "center",
+    letterSpacing: 0.4,
+  },
+  voucherTabs: {
+    flexDirection: "row",
+    paddingHorizontal: 12,
+    gap: 8,
+  },
+  vTab: {
+    flex: 1,
+    backgroundColor: "#FFFFFF",
+    borderRadius: 8,
+    paddingVertical: 7,
+    alignItems: "center",
+    borderWidth: 1,
+    borderColor: "#FED7AA",
+  },
+  vTabActive: { borderColor: "#EA580C", backgroundColor: "#FFF1F2" },
+  vTabText: { fontSize: 11, fontWeight: "700", color: COLORS.inkMuted },
+  vTabTextActive: { color: "#C2410C", fontWeight: "800" },
+  voucherStrip: { paddingHorizontal: 12, gap: 10 },
+  voucherCard: {
+    width: 230,
+    flexDirection: "row",
+    gap: 10,
+    backgroundColor: "#FFFFFF",
+    borderRadius: 10,
+    padding: 10,
+    borderWidth: 1,
+    borderColor: "#FED7AA",
+  },
+  vOff: { fontSize: 17, fontWeight: "900", color: COLORS.brandRed },
+  vMin: { fontSize: 10.5, color: COLORS.inkSubtle, marginTop: 4 },
+  vTitle: { fontSize: 12.5, fontWeight: "800", color: COLORS.ink },
+  vCollectBtn: {
+    alignSelf: "flex-start",
+    backgroundColor: COLORS.brandRed,
+    borderRadius: 999,
+    paddingHorizontal: 14,
+    paddingVertical: 5,
+    marginTop: 6,
+  },
+  vCollectedBtn: { backgroundColor: COLORS.commitmentGreen },
+  vCollectText: { color: "#FFFFFF", fontSize: 11, fontWeight: "800" },
   segmentRow: {
     flexDirection: "row",
     paddingHorizontal: 12,

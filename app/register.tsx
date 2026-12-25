@@ -14,12 +14,14 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
+import { useSignUp } from "@clerk/expo";
 import { useAuth } from "@/context/AuthContext";
 import { base44 } from "@/lib/base44";
 import { COLORS } from "@/theme/tokens";
 
 export default function RegisterScreen() {
   const router = useRouter();
+  const { signUp, fetchStatus } = useSignUp();
   const { signInWithFacebook, error: authError } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -46,6 +48,20 @@ export default function RegisterScreen() {
 
     setSubmitting(true);
     try {
+      if (signUp && fetchStatus === "idle") {
+        const { error: clerkErr } = await signUp.password({
+          emailAddress: normalizedEmail,
+          password,
+        });
+        if (!clerkErr) {
+          await signUp.verifications.sendEmailCode();
+          router.replace({
+            pathname: "/otp-verification",
+            params: { email: normalizedEmail, provider: "clerk" },
+          });
+          return;
+        }
+      }
       await base44.auth.register({ email: normalizedEmail, password });
       router.replace({ pathname: "/otp-verification", params: { email: normalizedEmail } });
     } catch (err: unknown) {

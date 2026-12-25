@@ -13,6 +13,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
+import { useSignIn } from "@clerk/expo";
 import { KExpressLogo } from "@/components/KExpressLogo";
 import { useAuth } from "@/context/AuthContext";
 import { base44 } from "@/lib/base44";
@@ -20,6 +21,7 @@ import { COLORS } from "@/theme/tokens";
 
 export default function LoginScreen() {
   const router = useRouter();
+  const { signIn, fetchStatus } = useSignIn();
   const {
     signInWithGoogle,
     signInWithFacebook,
@@ -28,7 +30,7 @@ export default function LoginScreen() {
   } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
+  const [hidePassword, setHidePassword] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
 
@@ -39,23 +41,37 @@ export default function LoginScreen() {
       setLocalError("Please enter your email address.");
       return;
     }
-    if (!showPassword) {
-      setShowPassword(true);
-      return;
-    }
     if (!password) {
-      setLocalError("Please enter your password or use Google Sign-In below.");
+      setLocalError("Please enter your password.");
       return;
     }
 
     setSubmitting(true);
     try {
+      // 1. Try Clerk Email/Password sign-in first
+      if (signIn && fetchStatus === "idle") {
+        try {
+          const { error: clerkErr } = await signIn.password({
+            emailAddress: trimmedEmail,
+            password,
+          });
+          if (!clerkErr && signIn.status === "complete") {
+            await signIn.finalize();
+            router.replace("/(tabs)/account");
+            return;
+          }
+        } catch {
+          // Fall back to Base44 email/password
+        }
+      }
+
+      // 2. Fallback to Base44 Email/Password
       const res = await base44.auth.loginViaEmailPassword(trimmedEmail, password);
       if (res?.access_token) {
         await signInWithToken(res.access_token);
-        router.back();
+        router.replace("/(tabs)/account");
       } else {
-        setLocalError("Sign in succeeded without a session token. Please try again.");
+        setLocalError("Sign in failed. Check your email & password or use Google Sign-In.");
       }
     } catch (err: unknown) {
       const message =
@@ -72,7 +88,7 @@ export default function LoginScreen() {
     try {
       const ok = await signInWithGoogle();
       if (ok) {
-        router.back();
+        router.replace("/(tabs)/account");
       }
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Google sign-in failed.";
@@ -88,7 +104,7 @@ export default function LoginScreen() {
     try {
       const ok = await signInWithFacebook();
       if (ok) {
-        router.back();
+        router.replace("/(tabs)/account");
       }
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Facebook sign-in failed.";
@@ -153,16 +169,27 @@ export default function LoginScreen() {
             onChangeText={setEmail}
           />
 
-          {showPassword ? (
+          <View style={styles.passwordWrap}>
             <TextInput
-              style={styles.input}
+              style={[styles.input, { flex: 1, borderWidth: 0 }]}
               placeholder="Password"
               placeholderTextColor={COLORS.inkLight}
-              secureTextEntry
+              secureTextEntry={hidePassword}
               value={password}
               onChangeText={setPassword}
             />
-          ) : null}
+            <Pressable
+              onPress={() => setHidePassword((v) => !v)}
+              hitSlop={8}
+              style={{ paddingHorizontal: 10 }}
+            >
+              <Ionicons
+                name={hidePassword ? "eye-outline" : "eye-off-outline"}
+                size={20}
+                color={COLORS.inkMuted}
+              />
+            </Pressable>
+          </View>
 
           <Pressable
             style={[
@@ -280,6 +307,14 @@ const styles = StyleSheet.create({
     padding: 12,
   },
   errorText: { color: "#B91C1C", fontSize: 13 },
+  passwordWrap: {
+    flexDirection: "row",
+    alignItems: "center",
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: 12,
+    backgroundColor: COLORS.surface,
+  },
   input: {
     borderWidth: 1,
     borderColor: COLORS.border,

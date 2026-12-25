@@ -13,6 +13,13 @@
     "**/*.tsx"
   ],
   "exclude": [
-    "KCDExpress"
+    "node_modules",
+    "kcd",
+    "kcd-express",
+    "KCDExpress",
+    "my-app",
+    "app_old",
+    "android-backup",
+    "dist"
   ]
 }

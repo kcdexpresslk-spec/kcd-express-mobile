@@ -14,9 +14,15 @@ export default function PaymentScreen() {
   const insets = useSafeAreaInsets();
   const [busy, setBusy] = useState(false);
 
+  const selectedMethodId = paymentId || "cod";
+
   const pay = async () => {
-    const method = PAYMENT_METHODS.find((m) => m.id === paymentId);
+    const method = PAYMENT_METHODS.find((m) => m.id === selectedMethodId);
     if (!method || !address) return;
+    if (!method.available) {
+      Alert.alert("Payment Method", "Online card payments are coming soon. Please select Cash on Delivery.");
+      return;
+    }
     setBusy(true);
     try {
       const order = await createOrder({ items, address, total, paymentMethod: method.id });
@@ -43,9 +49,19 @@ export default function PaymentScreen() {
 
       <ScrollView>
         {PAYMENT_METHODS.map((m) => {
-          const on = paymentId === m.id;
+          const on = selectedMethodId === m.id;
           return (
-            <Pressable key={m.id} style={s.row} onPress={() => setPaymentId(m.id)}>
+            <Pressable
+              key={m.id}
+              style={[s.row, !m.available && { opacity: 0.55 }]}
+              onPress={() => {
+                if (!m.available) {
+                  Alert.alert("Coming Soon", `${m.label} will be available soon. Use Cash on Delivery.`);
+                  return;
+                }
+                setPaymentId(m.id);
+              }}
+            >
               <View style={[s.radio, on && s.radioOn]}>{on && <View style={s.radioDot} />}</View>
               <View style={s.iconBox}>
                 <Ionicons name={m.icon} size={26} color={colors.text} />
@@ -62,9 +78,9 @@ export default function PaymentScreen() {
       <View style={[s.footer, { paddingBottom: insets.bottom + 8 }]}>
         <Text style={s.total}>Total: <Text style={{ fontWeight: "800" }}>Rs.{total.toLocaleString()}</Text></Text>
         <Pressable
-          disabled={!paymentId || busy}
+          disabled={busy}
           onPress={pay}
-          style={[s.btn, (!paymentId || busy) && { backgroundColor: colors.disabled }]}
+          style={[s.btn, busy && { backgroundColor: colors.disabled }]}
         >
           {busy ? <ActivityIndicator color="#fff" /> : <Text style={s.btnText}>Pay now</Text>}
         </Pressable>

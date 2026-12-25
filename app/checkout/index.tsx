@@ -2,10 +2,12 @@ import React, { useState } from "react";
 import {
   Alert,
   Image,
+  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -17,11 +19,18 @@ import { useAuth } from "@/context/AuthContext";
 import { useCart } from "@/context/CartContext";
 import { COLORS } from "@/theme/tokens";
 
+const PROMO_CODES: Record<string, { discount: number; freeShip?: boolean; label: string }> = {
+  KCDWELCOME: { discount: 300, label: "New Shopper Welcome (-Rs.300)" },
+  ELECTRO500: { discount: 500, label: "Electronics Super Deal (-Rs.500)" },
+  KCDFREESHIP: { discount: 0, freeShip: true, label: "Free Islandwide Shipping" },
+};
+
 export default function CheckoutScreen() {
   const router = useRouter();
   const { user } = useAuth();
   const {
     selectedItems,
+    sellerGroups,
     subtotal,
     shippingFee,
     shippingAddress,
@@ -31,11 +40,28 @@ export default function CheckoutScreen() {
 
   const checkoutItems = selectedItems;
   const [paymentMethod, setPaymentMethod] =
-    useState<PaymentMethodId>("Cash on Delivery");
+    useState<PaymentMethodId>("cod");
   const [paymentError, setPaymentError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [promoInput, setPromoInput] = useState("");
+  const [appliedPromo, setAppliedPromo] = useState<string | null>(null);
+  const [showLeaveModal, setShowLeaveModal] = useState(false);
 
-  const total = subtotal + shippingFee;
+  const promoRule = appliedPromo ? PROMO_CODES[appliedPromo] : undefined;
+  const effectiveShipping = promoRule?.freeShip ? 0 : shippingFee;
+  const promoDiscount = promoRule ? promoRule.discount : 0;
+  const total = Math.max(0, subtotal - promoDiscount + effectiveShipping);
+
+  const handleApplyPromo = () => {
+    const code = promoInput.trim().toUpperCase();
+    if (!code) return;
+    if (!PROMO_CODES[code]) {
+      Alert.alert("Invalid Promo Code", "Try KCDWELCOME, ELECTRO500, or KCDFREESHIP.");
+      return;
+    }
+    setAppliedPromo(code);
+    Alert.alert("Promo Applied", PROMO_CODES[code].label);
+  };
 
   const handlePlaceOrder = async () => {
     if (selectedItems.length === 0) {
@@ -50,7 +76,7 @@ export default function CheckoutScreen() {
       router.push("/shipping-address");
       return;
     }
-    if (paymentMethod !== "Cash on Delivery") {
+    if (paymentMethod !== "cod") {
       setPaymentError("This payment method is not available yet. Choose Cash on Delivery.");
       return;
     }
@@ -75,7 +101,7 @@ export default function CheckoutScreen() {
           address: addrStr,
         },
         paymentMethod,
-        shippingFee,
+        shippingFee: effectiveShipping,
       });
       if (res.ok) {
         router.replace({
@@ -98,7 +124,7 @@ export default function CheckoutScreen() {
   return (
     <SafeAreaView style={styles.safe}>
       <View style={styles.header}>
-        <Pressable onPress={() => router.back()} hitSlop={8}>
+        <Pressable onPress={() => setShowLeaveModal(true)} hitSlop={8}>
           <Ionicons name="chevron-back" size={24} color={COLORS.ink} />
         </Pressable>
         <Text style={styles.headerTitle}>Order confirmation</Text>
@@ -218,9 +244,11 @@ export default function CheckoutScreen() {
 
           <View style={styles.shippingMeta}>
             <Text style={styles.shippingFee}>
-              Shipping: {shippingFee === 0 ? "Free shipping" : formatLkr(shippingFee)}
+              Shipping: {effectiveShipping === 0 ? "Free shipping" : formatLkr(effectiveShipping)}
             </Text>
-            <Text style={styles.deliverySub}>Delivery: 5 - 12 business days</Text>
+            <Text style={styles.deliverySub}>
+              {sellerGroups.filter((g) => g.selectedCount > 0).length} seller shipment(s) · Est. Delivery: 2 - 5 business days
+            </Text>
           </View>
         </View>
 
@@ -279,12 +307,48 @@ export default function CheckoutScreen() {
         </View>
 
         <View style={styles.card}>
-          <View style={styles.promoRow}>
-            <Text style={styles.sectionTitle}>Promo code</Text>
-            <Text style={styles.comingSoon}>Coming soon</Text>
+          <Text style={styles.sectionTitle}>Promo code</Text>
+          <View style={styles.promoInputRow}>
+            <TextInput
+              style={styles.promoInput}
+              placeholder="Enter promo code (e.g. KCDWELCOME)"
+              placeholderTextColor={COLORS.inkLight}
+              value={promoInput}
+              onChangeText={setPromoInput}
+              autoCapitalize="characters"
+            />
+            <Pressable style={styles.promoApplyBtn} onPress={handleApplyPromo}>
+              <Text style={styles.promoApplyText}>Apply</Text>
+            </Pressable>
           </View>
+          {appliedPromo && promoRule ? (
+            <Text style={{ fontSize: 12.5, fontWeight: "700", color: COLORS.commitmentGreen }}>
+              ✓ Applied: {promoRule.label}
+            </Text>
+          ) : null}
         </View>
       </ScrollView>
+
+      <Modal visible={showLeaveModal} transparent animationType="fade">
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>Leaving your order?</Text>
+            <Text style={styles.modalSub}>These deals might be gone tomorrow.</Text>
+            <Pressable style={styles.continueBtn} onPress={() => setShowLeaveModal(false)}>
+              <Text style={styles.continueText}>Continue to checkout</Text>
+            </Pressable>
+            <Pressable
+              style={styles.leaveBtn}
+              onPress={() => {
+                setShowLeaveModal(false);
+                router.back();
+              }}
+            >
+              <Text style={styles.leaveText}>Leave anyway</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
 
       <View style={styles.footer}>
         <Text style={styles.totalLabel}>
@@ -410,6 +474,59 @@ const styles = StyleSheet.create({
   },
   brandChipText: { fontSize: 9.5, fontWeight: "800", color: "#1D4ED8" },
   promoRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  promoInputRow: { flexDirection: "row", gap: 8 },
+  promoInput: {
+    flex: 1,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    fontSize: 13.5,
+    color: COLORS.ink,
+  },
+  promoApplyBtn: {
+    backgroundColor: COLORS.ink,
+    borderRadius: 8,
+    paddingHorizontal: 14,
+    justifyContent: "center",
+  },
+  promoApplyText: { color: "#FFFFFF", fontWeight: "800", fontSize: 13 },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.5)",
+    justifyContent: "center",
+    alignItems: "center",
+    padding: 24,
+  },
+  modalCard: {
+    width: "100%",
+    maxWidth: 340,
+    backgroundColor: COLORS.surface,
+    borderRadius: 16,
+    padding: 20,
+    alignItems: "center",
+    gap: 10,
+  },
+  modalTitle: { fontSize: 18, fontWeight: "800", color: COLORS.ink },
+  modalSub: { fontSize: 13, color: COLORS.inkSubtle, textAlign: "center" },
+  continueBtn: {
+    width: "100%",
+    backgroundColor: COLORS.ink,
+    borderRadius: 999,
+    paddingVertical: 12,
+    alignItems: "center",
+    marginTop: 4,
+  },
+  continueText: { color: "#FFFFFF", fontWeight: "800", fontSize: 14 },
+  leaveBtn: {
+    width: "100%",
+    backgroundColor: COLORS.surfaceMuted,
+    borderRadius: 999,
+    paddingVertical: 12,
+    alignItems: "center",
+  },
+  leaveText: { color: COLORS.ink, fontWeight: "700", fontSize: 14 },
   footer: {
     backgroundColor: COLORS.surface,
     borderTopWidth: 1,

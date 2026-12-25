@@ -10,12 +10,14 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
+import { useSignUp } from "@clerk/expo";
 import { base44 } from "@/lib/base44";
 import { COLORS } from "@/theme/tokens";
 
 export default function OtpVerificationScreen() {
   const router = useRouter();
-  const { email } = useLocalSearchParams<{ email?: string }>();
+  const { signUp } = useSignUp();
+  const { email, provider } = useLocalSearchParams<{ email?: string; provider?: string }>();
   const [code, setCode] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -29,6 +31,18 @@ export default function OtpVerificationScreen() {
     setError(null);
     setSubmitting(true);
     try {
+      if (provider === "clerk" && signUp) {
+        const { error: verifyErr } = await signUp.verifications.verifyEmailCode({ code });
+        if (verifyErr) {
+          setError(verifyErr.message || "Invalid verification code.");
+          return;
+        }
+        if (signUp.status === "complete") {
+          await signUp.finalize();
+          router.replace("/(tabs)/account");
+          return;
+        }
+      }
       await base44.auth.verifyOtp({ email, otpCode: code });
       router.replace("/login");
     } catch (err: unknown) {
@@ -43,6 +57,11 @@ export default function OtpVerificationScreen() {
     setError(null);
     setSubmitting(true);
     try {
+      if (provider === "clerk" && signUp) {
+        await signUp.verifications.sendEmailCode();
+        setMessage("A new verification code has been sent.");
+        return;
+      }
       await base44.auth.resendOtp(email);
       setMessage("A new OTP code has been sent.");
     } catch (err: unknown) {

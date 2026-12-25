@@ -28,6 +28,11 @@ import {
   setPlatformStorageItem,
 } from "@/lib/platformStorage";
 import { useAuth } from "@/context/AuthContext";
+import {
+  SellerCartGroup,
+  buildSubOrders,
+  groupCartItemsBySeller,
+} from "@/lib/multiSellerCart";
 
 const CART_STORAGE_KEY = "kcd_express_cart";
 const SHIPPING_ADDRESS_STORAGE_KEY = "kcd_express_shipping_address";
@@ -72,6 +77,7 @@ export interface PlaceOrderInput {
 
 interface CartContextValue {
   items: CartItemEntry[];
+  sellerGroups: SellerCartGroup[];
   selectedItems: CartItemEntry[];
   allSelected: boolean;
   itemCount: number;
@@ -359,6 +365,11 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     [currentItems]
   );
 
+  const sellerGroups = useMemo(
+    () => groupCartItemsBySeller(currentItems),
+    [currentItems]
+  );
+
   const subtotal = useMemo(
     () => selectedItems.reduce((sum, item) => sum + item.price * item.quantity, 0),
     [selectedItems]
@@ -425,14 +436,16 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
       try {
         const orderEntity = getEntityClient<{ id: string }>(ENTITY_NAMES.Order);
+        const subOrders = buildSubOrders(orderItems);
         const created = await orderEntity.create({
           user_email: user.email,
           user_id: user.id,
-          status: "Seller to Pack",
+          status: "Seller Confirmation",
           total,
           shipping_fee: orderShippingFee,
           payment_method: input?.paymentMethod ?? "Cash on Delivery",
           shipping_address: input?.shippingAddress,
+          sub_orders: subOrders,
           items: orderItems.map((item) => ({
             product_id: item.productId,
             name: item.name,
@@ -440,6 +453,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
             variant: item.variant,
             quantity: item.quantity,
             price: item.price,
+            store_name: item.storeName || "KCD Official Store",
             free_shipping: item.freeShipping === true,
           })),
         } as Partial<{ id: string }>);
@@ -464,6 +478,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     <CartContext.Provider
       value={{
         items: currentItems,
+        sellerGroups,
         selectedItems,
         allSelected,
         itemCount,

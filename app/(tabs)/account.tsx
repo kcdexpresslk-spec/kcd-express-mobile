@@ -14,6 +14,7 @@ import { ProductCard } from "@/components/ProductCard";
 import { ENTITY_NAMES, StoreOrder, StoreProduct, formatLkr } from "@/config/storefront";
 import { useAuth } from "@/context/AuthContext";
 import { fetchStoreProducts, getEntityClient } from "@/lib/base44";
+import { getPlatformStorageItem, getUserScopedStorageKey } from "@/lib/platformStorage";
 import { COLORS } from "@/theme/tokens";
 import { getGridItemWidth, useResponsiveLayout } from "@/hooks/useResponsiveLayout";
 
@@ -25,6 +26,7 @@ export default function AccountScreen() {
   const [orders, setOrders] = useState<StoreOrder[]>([]);
   const [ordersLoading, setOrdersLoading] = useState(false);
   const [recommended, setRecommended] = useState<StoreProduct[]>([]);
+  const [savedDisplayName, setSavedDisplayName] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
     const { products } = await fetchStoreProducts(12);
@@ -32,7 +34,20 @@ export default function AccountScreen() {
 
     if (!user) {
       setOrders([]);
+      setSavedDisplayName(null);
       return;
+    }
+    try {
+      const profileKey = getUserScopedStorageKey("kcd_express_customer_profile", user.id);
+      const rawProfile = await getPlatformStorageItem(profileKey);
+      if (rawProfile) {
+        const parsed = JSON.parse(rawProfile) as { fullName?: string };
+        setSavedDisplayName(parsed.fullName?.trim() || null);
+      } else {
+        setSavedDisplayName(null);
+      }
+    } catch {
+      setSavedDisplayName(null);
     }
     setOrdersLoading(true);
     try {
@@ -100,18 +115,34 @@ export default function AccountScreen() {
                 </Pressable>
               </View>
             ) : (
-              <View style={styles.userCard}>
+              <Pressable style={styles.userCard} onPress={() => router.push("/profile")}>
                 <View style={styles.avatarCircle}>
-                  <Ionicons name="person" size={28} color={COLORS.brandRed} />
+                  <Text style={{ fontSize: 22, fontWeight: "900", color: COLORS.brandRed }}>
+                    {(savedDisplayName || user.full_name || user.email || "K")
+                      .trim()
+                      .charAt(0)
+                      .toUpperCase()}
+                  </Text>
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.userName}>{user.full_name || "KCD Shopper"}</Text>
+                  <Text style={styles.userName}>
+                    {savedDisplayName || user.full_name || "KCD Shopper"}
+                  </Text>
                   <Text style={styles.userSub}>{user.email}</Text>
+                  <Text style={{ fontSize: 11.5, color: COLORS.brandRed, fontWeight: "700", marginTop: 2 }}>
+                    View & Edit Profile ›
+                  </Text>
                 </View>
-                <Pressable style={styles.signOutBtn} onPress={() => void signOut()}>
+                <Pressable
+                  style={styles.signOutBtn}
+                  onPress={(e) => {
+                    e.stopPropagation();
+                    void signOut();
+                  }}
+                >
                   <Text style={styles.signOutText}>Sign Out</Text>
                 </Pressable>
-              </View>
+              </Pressable>
             )}
 
             <View style={styles.card}>
@@ -123,23 +154,26 @@ export default function AccountScreen() {
               </View>
               <View style={styles.fourColRow}>
                 {[
-                  { label: "To Pay", icon: "card-outline" as const },
-                  { label: "To Pack", icon: "cube-outline" as const },
-                  { label: "To Ship", icon: "car-outline" as const },
-                  { label: "To Review", icon: "chatbox-ellipses-outline" as const },
+                  { label: "To pay", icon: "card-outline" as const, route: "/orders" },
+                  { label: "To ship", icon: "cube-outline" as const, route: "/orders" },
+                  { label: "Shipped", icon: "car-outline" as const, route: "/orders" },
+                  { label: "To review", icon: "chatbox-ellipses-outline" as const, route: "/orders" },
+                  { label: "Returns", icon: "return-down-back-outline" as const, route: "/return-request" },
                 ].map((status) => (
                   <Pressable
                     key={status.label}
                     style={styles.statusItem}
                     onPress={() =>
-                      orders[0]
-                        ? router.push(`/order/${orders[0].id}`)
-                        : !user
-                          ? router.push("/login")
-                          : undefined
+                      status.route === "/return-request"
+                        ? router.push("/return-request")
+                        : orders[0]
+                          ? router.push(`/order/${orders[0].id}`)
+                          : !user
+                            ? router.push("/login")
+                            : router.push("/orders")
                     }
                   >
-                    <Ionicons name={status.icon} size={23} color={COLORS.ink} />
+                    <Ionicons name={status.icon} size={22} color={COLORS.ink} />
                     <Text style={styles.statusLabel}>{status.label}</Text>
                   </Pressable>
                 ))}
@@ -169,6 +203,24 @@ export default function AccountScreen() {
                 ))
               )}
             </View>
+
+            <Pressable
+              style={[styles.card, { backgroundColor: "#FFF1F2", flexDirection: "row", alignItems: "center" }]}
+              onPress={() => router.push("/gems")}
+            >
+              <Ionicons name="diamond" size={24} color="#D97706" />
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: 14.5, fontWeight: "800", color: COLORS.ink }}>
+                  Coins +10 · Claim Daily Gems
+                </Text>
+                <Text style={{ fontSize: 12, color: COLORS.inkMuted }}>
+                  Collect coins & redeem KCD vouchers
+                </Text>
+              </View>
+              <View style={{ backgroundColor: "#FFFFFF", borderRadius: 999, paddingHorizontal: 14, paddingVertical: 6 }}>
+                <Text style={{ fontSize: 12.5, fontWeight: "800", color: COLORS.ink }}>Collect</Text>
+              </View>
+            </Pressable>
 
             <View style={styles.card}>
               <Text style={styles.cardTitle}>My Rewards & Stores</Text>
@@ -205,14 +257,14 @@ export default function AccountScreen() {
               <View style={styles.accountMenuGrid}>
                 {[
                   {
+                    label: "Profile",
+                    icon: "person-outline" as const,
+                    route: "/profile",
+                  },
+                  {
                     label: "Addresses",
                     icon: "location-outline" as const,
                     route: "/addresses",
-                  },
-                  {
-                    label: "Security",
-                    icon: "shield-checkmark-outline" as const,
-                    route: "/security",
                   },
                   {
                     label: "All Orders",
@@ -220,9 +272,34 @@ export default function AccountScreen() {
                     route: "/orders",
                   },
                   {
-                    label: "Notifications",
-                    icon: "notifications-outline" as const,
-                    route: "/notifications",
+                    label: "Coupons",
+                    icon: "pricetag-outline" as const,
+                    route: "/coupons",
+                  },
+                  {
+                    label: "Returns",
+                    icon: "refresh-circle-outline" as const,
+                    route: "/return-request",
+                  },
+                  {
+                    label: "Support",
+                    icon: "help-buoy-outline" as const,
+                    route: "/support",
+                  },
+                  {
+                    label: "Reviews",
+                    icon: "star-outline" as const,
+                    route: "/reviews",
+                  },
+                  {
+                    label: "Loyalty Coins",
+                    icon: "diamond-outline" as const,
+                    route: "/loyalty",
+                  },
+                  {
+                    label: "Security",
+                    icon: "shield-checkmark-outline" as const,
+                    route: "/security",
                   },
                   {
                     label: "Wishlist",
@@ -238,7 +315,7 @@ export default function AccountScreen() {
                   <Pressable
                     key={item.label}
                     style={styles.accountMenuItem}
-                    onPress={() => router.push(item.route)}
+                    onPress={() => router.push(item.route as any)}
                   >
                     <Ionicons name={item.icon} size={21} color={COLORS.ink} />
                     <Text style={styles.accountMenuText}>{item.label}</Text>
@@ -258,10 +335,28 @@ export default function AccountScreen() {
 
             <Pressable
               style={[styles.storeBannerCard, { backgroundColor: "#0F172A" }]}
-              onPress={() => router.push("/supplier-register")}
+              onPress={() => router.push("/seller-center")}
             >
               <Ionicons name="briefcase-outline" size={20} color="#FFFFFF" />
-              <Text style={styles.storeBannerText}>Become a Supplier · Register & Sell</Text>
+              <Text style={styles.storeBannerText}>Seller Center · Manage Store & Orders</Text>
+              <Ionicons name="chevron-forward" size={18} color="#FFFFFF" />
+            </Pressable>
+
+            <Pressable
+              style={[styles.storeBannerCard, { backgroundColor: COLORS.brandPurple }]}
+              onPress={() => router.push("/logistics")}
+            >
+              <Ionicons name="car-outline" size={20} color="#FFFFFF" />
+              <Text style={styles.storeBannerText}>KCD Express Logistics · Track & Driver Hub</Text>
+              <Ionicons name="chevron-forward" size={18} color="#FFFFFF" />
+            </Pressable>
+
+            <Pressable
+              style={[styles.storeBannerCard, { backgroundColor: "#1E293B" }]}
+              onPress={() => router.push("/admin")}
+            >
+              <Ionicons name="shield-outline" size={20} color="#FFFFFF" />
+              <Text style={styles.storeBannerText}>Admin Dashboard · Operations & Approvals</Text>
               <Ionicons name="chevron-forward" size={18} color="#FFFFFF" />
             </Pressable>
 

@@ -16,6 +16,32 @@ import { ENTITY_NAMES, StoreOrder, formatLkr } from "@/config/storefront";
 import { getEntityClient } from "@/lib/base44";
 import { COLORS } from "@/theme/tokens";
 
+const ORDER_STEPS = [
+  "Pending Payment",
+  "Payment Confirmed",
+  "Seller Confirmation",
+  "Processing",
+  "Ready for Pickup",
+  "Shipped",
+  "In Transit",
+  "Out for Delivery",
+  "Delivered",
+] as const;
+
+function getOrderStepIndex(status?: string): number {
+  if (!status) return 2;
+  const normalized = status.trim().toLowerCase();
+  const exactIdx = ORDER_STEPS.findIndex((s) => s.toLowerCase() === normalized);
+  if (exactIdx >= 0) return exactIdx;
+  if (normalized.includes("pack")) return 3;
+  if (normalized.includes("pickup")) return 4;
+  if (normalized.includes("ship")) return 5;
+  if (normalized.includes("transit")) return 6;
+  if (normalized.includes("delivery")) return 7;
+  if (normalized.includes("deliver")) return 8;
+  return 2;
+}
+
 export default function OrderDetailsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
@@ -49,6 +75,16 @@ export default function OrderDetailsScreen() {
   }
 
   const total = Number(order?.total ?? order?.total_amount ?? 0);
+  const currentStepIdx = getOrderStepIndex(order?.status);
+  const subOrders = Array.isArray((order as any)?.sub_orders)
+    ? ((order as any).sub_orders as Array<{
+        seller_name: string;
+        status: string;
+        subtotal: number;
+        shipping_fee: number;
+        tracking_code?: string;
+      }>)
+    : [];
 
   return (
     <SafeAreaView style={styles.safe}>
@@ -137,6 +173,66 @@ export default function OrderDetailsScreen() {
         </View>
 
         <View style={styles.card}>
+          <Text style={styles.timelineTitle}>Order Tracking Timeline</Text>
+          <View style={styles.timelineList}>
+            {ORDER_STEPS.map((step, idx) => {
+              const reached = idx <= currentStepIdx;
+              const isCurrent = idx === currentStepIdx;
+              return (
+                <View key={step} style={styles.timelineRow}>
+                  <View style={styles.timelineRail}>
+                    <View
+                      style={[
+                        styles.timelineDot,
+                        reached && styles.timelineDotActive,
+                        isCurrent && styles.timelineDotCurrent,
+                      ]}
+                    />
+                    {idx < ORDER_STEPS.length - 1 ? (
+                      <View
+                        style={[
+                          styles.timelineLine,
+                          idx < currentStepIdx && styles.timelineLineActive,
+                        ]}
+                      />
+                    ) : null}
+                  </View>
+                  <Text
+                    style={[
+                      styles.timelineLabel,
+                      reached && styles.timelineLabelActive,
+                      isCurrent && styles.timelineLabelCurrent,
+                    ]}
+                  >
+                    {step}
+                  </Text>
+                </View>
+              );
+            })}
+          </View>
+        </View>
+
+        {subOrders.length > 0 ? (
+          <View style={styles.card}>
+            <Text style={styles.timelineTitle}>Seller Shipments ({subOrders.length})</Text>
+            {subOrders.map((sub, idx) => (
+              <View key={`${sub.seller_name}-${idx}`} style={styles.subOrderBox}>
+                <View style={styles.subOrderTop}>
+                  <Text style={styles.subOrderSeller}>{sub.seller_name}</Text>
+                  <Text style={styles.subOrderStatus}>{sub.status}</Text>
+                </View>
+                <Text style={styles.subOrderMeta}>
+                  Items: {formatLkr(sub.subtotal)} · Shipping: {sub.shipping_fee === 0 ? "Free" : formatLkr(sub.shipping_fee)}
+                </Text>
+                {sub.tracking_code ? (
+                  <Text style={styles.subOrderTrack}>KCD Express Waybill: {sub.tracking_code}</Text>
+                ) : null}
+              </View>
+            ))}
+          </View>
+        ) : null}
+
+        <View style={styles.card}>
           <View style={styles.summaryRow}>
             <Text style={styles.summaryLabel}>Total</Text>
             <Text style={styles.summaryVal}>{formatLkr(total)}</Text>
@@ -150,10 +246,22 @@ export default function OrderDetailsScreen() {
 
       <View style={styles.bottomBar}>
         <Pressable
-          style={styles.changeAddrBtn}
-          onPress={() => Alert.alert("Address", "Contact seller support to update shipping address.")}
+          style={styles.returnBtn}
+          onPress={() => router.push(`/tracking/${encodeURIComponent(order?.id || String(id))}` as any)}
         >
-          <Text style={styles.changeAddrText}>Change Address</Text>
+          <Text style={styles.returnBtnText}>Track Parcel</Text>
+        </Pressable>
+        <Pressable
+          style={styles.returnBtn}
+          onPress={() => router.push(`/return-request?orderId=${encodeURIComponent(order?.id || String(id))}` as any)}
+        >
+          <Text style={styles.returnBtnText}>Return / Refund</Text>
+        </Pressable>
+        <Pressable
+          style={styles.changeAddrBtn}
+          onPress={() => router.push("/support")}
+        >
+          <Text style={styles.changeAddrText}>Order Support</Text>
         </Pressable>
       </View>
     </SafeAreaView>
@@ -233,8 +341,48 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: COLORS.border,
     padding: 12,
-    alignItems: "flex-end",
+    flexDirection: "row",
+    justifyContent: "flex-end",
+    gap: 10,
   },
+  returnBtn: {
+    borderWidth: 1,
+    borderColor: COLORS.brandRed,
+    borderRadius: 8,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+  },
+  returnBtnText: { fontSize: 13.5, fontWeight: "700", color: COLORS.brandRed },
+  timelineTitle: { fontSize: 15, fontWeight: "800", color: COLORS.ink },
+  timelineList: { marginTop: 4 },
+  timelineRow: { flexDirection: "row", alignItems: "flex-start", gap: 10, minHeight: 28 },
+  timelineRail: { alignItems: "center", width: 16 },
+  timelineDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: COLORS.border,
+    marginTop: 4,
+  },
+  timelineDotActive: { backgroundColor: COLORS.commitmentGreen },
+  timelineDotCurrent: { backgroundColor: COLORS.brandRed, width: 12, height: 12, borderRadius: 6 },
+  timelineLine: { width: 2, height: 18, backgroundColor: COLORS.border, marginTop: 2 },
+  timelineLineActive: { backgroundColor: COLORS.commitmentGreen },
+  timelineLabel: { fontSize: 12.5, color: COLORS.inkLight, fontWeight: "500" },
+  timelineLabelActive: { color: COLORS.inkMuted, fontWeight: "600" },
+  timelineLabelCurrent: { color: COLORS.brandRed, fontWeight: "800" },
+  subOrderBox: {
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: 8,
+    padding: 10,
+    gap: 3,
+  },
+  subOrderTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  subOrderSeller: { fontSize: 13.5, fontWeight: "800", color: COLORS.ink },
+  subOrderStatus: { fontSize: 11.5, fontWeight: "700", color: COLORS.brandRed },
+  subOrderMeta: { fontSize: 12, color: COLORS.inkMuted },
+  subOrderTrack: { fontSize: 11.5, fontWeight: "700", color: "#2563EB" },
   changeAddrBtn: {
     borderWidth: 1,
     borderColor: COLORS.border,

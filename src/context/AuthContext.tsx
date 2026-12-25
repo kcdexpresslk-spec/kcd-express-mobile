@@ -1,7 +1,8 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { Platform } from "react-native";
 import * as Linking from "expo-linking";
 import * as WebBrowser from "expo-web-browser";
+import { useAuth as useClerkAuth, useSSO, useUser as useClerkUser } from "@clerk/expo";
 import type { User } from "@base44/sdk";
 import { BASE44_APP_ID, BASE44_WEB_URL } from "@/config/storefront";
 import { base44, clearAuthToken, loadSavedAuthToken, saveAuthToken } from "@/lib/base44";
@@ -45,28 +46,32 @@ function extractTokenFromUrl(url: string): string | null {
 }
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [user, setUser] = useState<User | null>(null);
-  const [loading, setLoading] = useState<boolean>(true);
+  const { isLoaded: clerkLoaded, isSignedIn: clerkSignedIn, signOut: clerkSignOut } = useClerkAuth();
+  const { user: clerkUser } = useClerkUser();
+  const { startSSOFlow } = useSSO();
+
+  const [base44User, setBase44User] = useState<User | null>(null);
+  const [base44Loading, setBase44Loading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
   const refreshUser = useCallback(async () => {
-    setLoading(true);
+    setBase44Loading(true);
     setError(null);
     try {
       const savedToken = await loadSavedAuthToken();
       if (!savedToken) {
-        setUser(null);
+        setBase44User(null);
         return;
       }
       const me = await base44.auth.me();
-      setUser(me);
+      setBase44User(me);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Failed to verify session";
       await clearAuthToken();
-      setUser(null);
+      setBase44User(null);
       setError(message);
     } finally {
-      setLoading(false);
+      setBase44Loading(false);
     }
   }, []);
 
@@ -74,66 +79,104 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     void refreshUser();
   }, [refreshUser]);
 
+  const mappedClerkUser = useMemo<User | null>(() => {
+    if (!clerkSignedIn || !clerkUser) return null;
+    const email =
+      clerkUser.primaryEmailAddress?.emailAddress ||
+      clerkUser.emailAddresses?.[0]?.emailAddress ||
+      "";
+    const fullName =
+      clerkUser.fullName ||
+      [clerkUser.firstName, clerkUser.lastName].filter(Boolean).join(" ") ||
+      email.split("@")[0] ||
+      "KCD Shopper";
+    return {
+      id: clerkUser.id,
+      email,
+      full_name: fullName,
+      role: "user",
+    } as User;
+  }, [clerkSignedIn, clerkUser]);
+
+  const user = base44User ?? mappedClerkUser;
+  const loading = base44Loading && !clerkLoaded;
+
   const signInWithToken = useCallback(async (token: string) => {
-    setLoading(true);
+    setBase44Loading(true);
     setError(null);
     try {
       await saveAuthToken(token.trim());
       const me = await base44.auth.me();
-      setUser(me);
+      setBase44User(me);
     } catch (err: unknown) {
       await clearAuthToken();
-      setUser(null);
+      setBase44User(null);
       const message = err instanceof Error ? err.message : "Invalid authentication token";
       setError(message);
       throw err;
     } finally {
-      setLoading(false);
+      setBase44Loading(false);
     }
   }, []);
 
-  const signInWithProvider = useCallback(async (provider: SocialAuthProvider): Promise<boolean> => {
-    setError(null);
-    const redirectUri = Linking.createURL("auth");
-    const providerPath = provider === "google" ? "" : `/${provider}`;
-    const authUrl = `${BASE44_WEB_URL}/api/apps/auth${providerPath}/login?app_id=${encodeURIComponent(
-      BASE44_APP_ID
-    )}&from_url=${encodeURIComponent(redirectUri)}`;
-    const providerName = provider === "google" ? "Google" : "Facebook";
+  const signInWithProvider = useCallback(
+    async (provider: SocialAuthProvider): Promise<boolean> => {
+      setError(null);
+      const redirectUri = Linking.createURL("auth");
+      const strategy = provider === "google" ? "oauth_google" : "oauth_facebook";
+      const providerName = provider === "google" ? "Google" : "Facebook";
 
-    try {
-      if (Platform.OS === "web" && typeof window !== "undefined") {
-        base44.auth.loginWithProvider(provider, "/");
-        return false;
-      }
-      const result = await WebBrowser.openAuthSessionAsync(authUrl, redirectUri);
-      if (result.type === "success" && result.url) {
-        const token = extractTokenFromUrl(result.url);
-        if (token) {
-          await signInWithToken(token);
+      // 1. Try Clerk SSO first (since ClerkProvider is active in _layout.tsx)
+      try {
+        const ssoResult = await startSSOFlow({
+          strategy,
+          redirectUrl: redirectUri,
+        });
+        if (ssoResult.createdSessionId && ssoResult.setActive) {
+          await ssoResult.setActive({ session: ssoResult.createdSessionId });
           return true;
         }
-        setError(
-          `${providerName} sign-in returned without a session. Allow the mobile callback ${redirectUri} in the Base44 app's OAuth redirect settings, then try again.`
-        );
-        return false;
-      } else if (result.type !== "cancel" && result.type !== "dismiss") {
-        setError(`${providerName} sign-in did not complete.`);
-      } else {
-        setError(
-          `Sign-in closed before completing. If Base44 showed “Invalid redirect domain”, allow ${redirectUri} in the Base44 app's OAuth redirect settings.`
-        );
+      } catch {
+        // Fall through to Base44 OAuth if Clerk SSO isn't enabled for this provider
       }
-      return false;
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : `${providerName} sign-in failed`;
-      const errorMessage = message.toLowerCase().includes("invalid redirect domain")
-        ? `Base44 rejected the mobile callback ${redirectUri}. Add it to the app's OAuth redirect allowlist.`
-        : message;
-      setError(errorMessage);
-      return false;
-    }
-  }, [signInWithToken]);
+
+      // 2. Fallback to Base44 OAuth
+      const providerPath = provider === "google" ? "" : `/${provider}`;
+      const authUrl = `${BASE44_WEB_URL}/api/apps/auth${providerPath}/login?app_id=${encodeURIComponent(
+        BASE44_APP_ID
+      )}&from_url=${encodeURIComponent(redirectUri)}`;
+
+      try {
+        if (Platform.OS === "web" && typeof window !== "undefined") {
+          base44.auth.loginWithProvider(provider, "/");
+          return false;
+        }
+        const result = await WebBrowser.openAuthSessionAsync(authUrl, redirectUri);
+        if (result.type === "success" && result.url) {
+          const token = extractTokenFromUrl(result.url);
+          if (token) {
+            await signInWithToken(token);
+            return true;
+          }
+          setError(
+            `${providerName} sign-in returned without a session. Allow ${redirectUri} in your OAuth redirect settings.`
+          );
+          return false;
+        } else if (result.type !== "cancel" && result.type !== "dismiss") {
+          setError(`${providerName} sign-in did not complete.`);
+        }
+        return false;
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : `${providerName} sign-in failed`;
+        const errorMessage = message.toLowerCase().includes("invalid redirect domain")
+          ? `OAuth rejected the mobile callback ${redirectUri}. Add it to the OAuth redirect allowlist.`
+          : message;
+        setError(errorMessage);
+        return false;
+      }
+    },
+    [signInWithToken, startSSOFlow]
+  );
 
   const signInWithGoogle = useCallback(
     () => signInWithProvider("google"),
@@ -145,15 +188,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   const signOut = useCallback(async () => {
-    setLoading(true);
+    setBase44Loading(true);
     try {
       await clearAuthToken();
-      setUser(null);
+      setBase44User(null);
+      if (clerkSignedIn) {
+        await clerkSignOut();
+      }
       setError(null);
     } finally {
-      setLoading(false);
+      setBase44Loading(false);
     }
-  }, []);
+  }, [clerkSignOut, clerkSignedIn]);
 
   return (
     <AuthContext.Provider

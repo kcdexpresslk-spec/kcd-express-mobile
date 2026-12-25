@@ -24,6 +24,7 @@ export default function CartScreen() {
   const gridItemWidth = getGridItemWidth(width - 20, productColumns, 10);
   const {
     items,
+    sellerGroups,
     selectedItems,
     allSelected,
     itemCount,
@@ -124,113 +125,130 @@ export default function CartScreen() {
                 </Pressable>
               </View>
             ) : (
-              <View style={styles.groupCard}>
-                <View style={styles.groupHeader}>
-                  <Pressable style={styles.checkWrap} onPress={toggleSelectAll}>
-                    <Ionicons
-                      name={allSelected ? "checkmark-circle" : "ellipse-outline"}
-                      size={22}
-                      color={allSelected ? COLORS.brandRed : COLORS.inkLight}
-                    />
-                  </Pressable>
-                  <View style={styles.choiceBadge}>
-                    <Text style={styles.choiceText}>Choice</Text>
-                  </View>
-                  <Text style={styles.shippedBy}>Shipped by KCD Express</Text>
-                </View>
-
-                {remainingForFreeShip > 0 ? (
-                  <Pressable
-                    style={styles.saveFeeBanner}
-                    onPress={() => router.push("/choice-zone")}
-                  >
-                    <Text style={styles.saveFeeText}>
-                      Add eligible products worth{" "}
-                      <Text style={{ color: COLORS.brandRed, fontWeight: "800" }}>
-                        {formatLkr(remainingForFreeShip)}
-                      </Text>{" "}
-                      more to unlock free shipping ›
-                    </Text>
-                  </Pressable>
-                ) : null}
-
-                {items.map((item) => (
-                  <View key={item.key} style={styles.itemRow}>
-                    <Pressable
-                      style={styles.checkWrap}
-                      onPress={() => toggleSelect(item.key)}
-                    >
+              <View style={{ gap: 10 }}>
+                <View style={styles.groupCard}>
+                  <View style={styles.groupHeader}>
+                    <Pressable style={styles.checkWrap} onPress={toggleSelectAll}>
                       <Ionicons
-                        name={item.selected ? "checkmark-circle" : "ellipse-outline"}
+                        name={allSelected ? "checkmark-circle" : "ellipse-outline"}
                         size={22}
-                        color={item.selected ? COLORS.brandRed : COLORS.inkLight}
+                        color={allSelected ? COLORS.brandRed : COLORS.inkLight}
                       />
                     </Pressable>
+                    <View style={styles.choiceBadge}>
+                      <Text style={styles.choiceText}>All Sellers</Text>
+                    </View>
+                    <Text style={styles.shippedBy}>
+                      {sellerGroups.length} {sellerGroups.length === 1 ? "store" : "stores"} · KCD Express
+                    </Text>
+                  </View>
 
+                  {remainingForFreeShip > 0 ? (
                     <Pressable
-                      style={styles.thumbWrap}
-                      onPress={() => router.push(`/product/${item.productId}`)}
+                      style={styles.saveFeeBanner}
+                      onPress={() => router.push("/choice-zone")}
                     >
-                      {item.image ? (
-                        <Image source={{ uri: item.image }} style={styles.thumb} />
-                      ) : (
-                        <View style={[styles.thumb, styles.thumbPlaceholder]} />
-                      )}
-                      <View style={styles.almostSoldBadge}>
-                        <Text style={styles.almostSoldText}>Almost sold out</Text>
-                      </View>
+                      <Text style={styles.saveFeeText}>
+                        Add eligible products worth{" "}
+                        <Text style={{ color: COLORS.brandRed, fontWeight: "800" }}>
+                          {formatLkr(remainingForFreeShip)}
+                        </Text>{" "}
+                        more to unlock free shipping ›
+                      </Text>
+                    </Pressable>
+                  ) : null}
+                </View>
+
+                {sellerGroups.map((group) => (
+                  <View key={group.sellerName} style={styles.groupCard}>
+                    <Pressable
+                      style={styles.groupHeader}
+                      onPress={() =>
+                        router.push(`/store/${encodeURIComponent(group.sellerName)}` as any)
+                      }
+                    >
+                      <Ionicons name="storefront-outline" size={18} color={COLORS.ink} />
+                      <Text style={styles.shippedBy}>{group.sellerName}</Text>
+                      <Ionicons name="chevron-forward" size={15} color={COLORS.inkLight} />
+                      <View style={{ flex: 1 }} />
+                      <Text
+                        style={{
+                          fontSize: 11.5,
+                          fontWeight: "700",
+                          color: group.shippingFee === 0 ? COLORS.commitmentGreen : COLORS.inkMuted,
+                        }}
+                      >
+                        {group.shippingFee === 0 ? "Free Ship" : formatLkr(group.shippingFee)}
+                      </Text>
                     </Pressable>
 
-                    <View style={styles.itemInfo}>
-                      <Text style={styles.itemTitle} numberOfLines={2}>
-                        {item.name}
-                      </Text>
-                      <Text style={styles.variantChip}>
-                        {item.variant || "Standard"} ›
-                      </Text>
+                    {group.items.map((item) => (
+                      <View key={item.key} style={styles.itemRow}>
+                        <Pressable
+                          style={styles.checkWrap}
+                          onPress={() => toggleSelect(item.key)}
+                        >
+                          <Ionicons
+                            name={item.selected ? "checkmark-circle" : "ellipse-outline"}
+                            size={22}
+                            color={item.selected ? COLORS.brandRed : COLORS.inkLight}
+                          />
+                        </Pressable>
 
-                      <View style={styles.priceStepRow}>
-                        <View style={styles.priceCol}>
-                          <Text style={styles.itemPrice}>{formatLkr(item.price)}</Text>
-                          {item.originalPrice ? (
-                            <Text style={styles.itemStrike}>
-                              {formatLkr(item.originalPrice)}
-                            </Text>
-                          ) : null}
-                        </View>
-                        <View style={styles.stepper}>
-                          <Pressable
-                            style={styles.stepBtn}
-                            onPress={() => updateQuantity(item.key, item.quantity - 1)}
-                          >
-                            <Text style={styles.stepSymbol}>-</Text>
-                          </Pressable>
-                          <Text style={styles.stepVal}>{item.quantity}</Text>
-                          <Pressable
-                            style={styles.stepBtn}
-                            onPress={() => updateQuantity(item.key, item.quantity + 1)}
-                          >
-                            <Text style={styles.stepSymbol}>+</Text>
-                          </Pressable>
+                        <Pressable
+                          style={styles.thumbWrap}
+                          onPress={() => router.push(`/product/${item.productId}`)}
+                        >
+                          {item.image ? (
+                            <Image source={{ uri: item.image }} style={styles.thumb} />
+                          ) : (
+                            <View style={[styles.thumb, styles.thumbPlaceholder]} />
+                          )}
+                          <View style={styles.almostSoldBadge}>
+                            <Text style={styles.almostSoldText}>Almost sold out</Text>
+                          </View>
+                        </Pressable>
+
+                        <View style={styles.itemInfo}>
+                          <Text style={styles.itemTitle} numberOfLines={2}>
+                            {item.name}
+                          </Text>
+                          <Text style={styles.variantChip}>
+                            {item.variant || "Standard"} ›
+                          </Text>
+
+                          <View style={styles.priceStepRow}>
+                            <View style={styles.priceCol}>
+                              <Text style={styles.itemPrice}>{formatLkr(item.price)}</Text>
+                              {item.originalPrice ? (
+                                <Text style={styles.itemStrike}>
+                                  {formatLkr(item.originalPrice)}
+                                </Text>
+                              ) : null}
+                            </View>
+                            <View style={styles.stepper}>
+                              <Pressable
+                                style={styles.stepBtn}
+                                onPress={() => updateQuantity(item.key, item.quantity - 1)}
+                              >
+                                <Text style={styles.stepSymbol}>-</Text>
+                              </Pressable>
+                              <Text style={styles.stepVal}>{item.quantity}</Text>
+                              <Pressable
+                                style={styles.stepBtn}
+                                onPress={() => updateQuantity(item.key, item.quantity + 1)}
+                              >
+                                <Text style={styles.stepSymbol}>+</Text>
+                              </Pressable>
+                            </View>
+                          </View>
+
+                          <View style={styles.couponEligiblePill}>
+                            <Text style={styles.couponEligibleText}>Coupons eligible</Text>
+                          </View>
                         </View>
                       </View>
-
-                      <View style={styles.couponEligiblePill}>
-                        <Text style={styles.couponEligibleText}>Coupons eligible</Text>
-                      </View>
-
-                      <Pressable
-                        onPress={() =>
-                          router.push(
-                            `/store/${encodeURIComponent(item.storeName || "KCD Official Store")}`
-                          )
-                        }
-                      >
-                        <Text style={styles.storeLink}>
-                          {item.storeName || "KCD Official Store"} ›
-                        </Text>
-                      </Pressable>
-                    </View>
+                    ))}
                   </View>
                 ))}
               </View>

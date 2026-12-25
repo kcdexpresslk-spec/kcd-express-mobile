@@ -29,7 +29,8 @@
       "expo-web-browser",
       "expo-status-bar",
       "@clerk/expo",
-      "expo-observe"
+      "expo-observe",
+      "expo-font"
     ],
     "experiments": {
       "typedRoutes": false

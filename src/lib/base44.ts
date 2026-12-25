@@ -34,16 +34,26 @@ export async function saveAuthToken(token: string): Promise<void> {
 export async function loadSavedAuthToken(): Promise<string | null> {
   if (Platform.OS === "web" && typeof window !== "undefined") {
     const params = new URLSearchParams(window.location.search);
-    const urlToken = params.get("access_token") || params.get("token");
+    const hashParams = new URLSearchParams(
+      window.location.hash.startsWith("#") ? window.location.hash.slice(1) : window.location.hash
+    );
+    const urlToken =
+      params.get("access_token") ||
+      params.get("token") ||
+      hashParams.get("access_token") ||
+      hashParams.get("token");
     if (urlToken) {
       await saveAuthToken(urlToken);
       params.delete("access_token");
       params.delete("token");
+      hashParams.delete("access_token");
+      hashParams.delete("token");
       const cleanQuery = params.toString();
+      const cleanHash = hashParams.toString();
       window.history.replaceState(
         {},
         "",
-        `${window.location.pathname}${cleanQuery ? `?${cleanQuery}` : ""}${window.location.hash}`
+        `${window.location.pathname}${cleanQuery ? `?${cleanQuery}` : ""}${cleanHash ? `#${cleanHash}` : ""}`
       );
       return urlToken;
     }
